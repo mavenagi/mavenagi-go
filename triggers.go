@@ -14,6 +14,9 @@ var (
 	partialUpdateRequestFieldAppID     = big.NewInt(1 << 0)
 	partialUpdateRequestFieldEnabled   = big.NewInt(1 << 1)
 	partialUpdateRequestFieldCondition = big.NewInt(1 << 2)
+	partialUpdateRequestFieldSchedule  = big.NewInt(1 << 3)
+	partialUpdateRequestFieldWait      = big.NewInt(1 << 4)
+	partialUpdateRequestFieldRateLimit = big.NewInt(1 << 5)
 )
 
 type PartialUpdateRequest struct {
@@ -23,6 +26,12 @@ type PartialUpdateRequest struct {
 	Enabled *bool `json:"enabled,omitempty" url:"-"`
 	// Narrows which events fire this trigger. Omitted leaves the current condition alone; an explicit null removes it, so the trigger fires for every event again.
 	Condition *EventCondition `json:"condition,omitempty" url:"-"`
+	// Fires the trigger on a timer instead of on events. Omitted leaves the schedule alone; an explicit null removes it. Setting a different schedule resets its fire count; sending the same one keeps it. Changing `spec`, `endAt` or `maxFires` counts as a new schedule and restarts the count.
+	Schedule *TriggerSchedule `json:"schedule,omitempty" url:"-"`
+	// Fires the trigger some time after its event instead of immediately. Omitted leaves the wait alone; an explicit null removes it.
+	Wait *TriggerWait `json:"wait,omitempty" url:"-"`
+	// Caps how often the trigger is delivered. Omitted leaves the rate limit alone; an explicit null removes it.
+	RateLimit *TriggerRateLimit `json:"rateLimit,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -56,9 +65,238 @@ func (p *PartialUpdateRequest) SetCondition(condition *EventCondition) {
 	p.require(partialUpdateRequestFieldCondition)
 }
 
+// SetSchedule sets the Schedule field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PartialUpdateRequest) SetSchedule(schedule *TriggerSchedule) {
+	p.Schedule = schedule
+	p.require(partialUpdateRequestFieldSchedule)
+}
+
+// SetWait sets the Wait field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PartialUpdateRequest) SetWait(wait *TriggerWait) {
+	p.Wait = wait
+	p.require(partialUpdateRequestFieldWait)
+}
+
+// SetRateLimit sets the RateLimit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PartialUpdateRequest) SetRateLimit(rateLimit *TriggerRateLimit) {
+	p.RateLimit = rateLimit
+	p.require(partialUpdateRequestFieldRateLimit)
+}
+
+// Fires `after` the last matching event for the same entity. Each new matching event restarts
+// that entity's wait, and the trigger receives the last event. An entity that keeps receiving
+// events never fires: this is "inactive for `after`".
+var (
+	debounceWaitFieldAfter = big.NewInt(1 << 0)
+	debounceWaitFieldPer   = big.NewInt(1 << 1)
+)
+
+type DebounceWait struct {
+	// How long to wait, from 5 minutes to 30 days. Not exact: the trigger fires no earlier than
+	// this, usually within a few minutes after it, and later if Maven is catching up after an
+	// outage.
+	After *TimeSpan `json:"after" url:"after"`
+	// The entity type each wait is for, among the entities the event references. For example,
+	// `CONVERSATION` keeps one wait per conversation. An event that references no entity of
+	// this type, or more than one, waits on its own.
+	Per EntityType `json:"per" url:"per"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DebounceWait) GetAfter() *TimeSpan {
+	if d == nil {
+		return nil
+	}
+	return d.After
+}
+
+func (d *DebounceWait) GetPer() EntityType {
+	if d == nil {
+		return ""
+	}
+	return d.Per
+}
+
+func (d *DebounceWait) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DebounceWait) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetAfter sets the After field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DebounceWait) SetAfter(after *TimeSpan) {
+	d.After = after
+	d.require(debounceWaitFieldAfter)
+}
+
+// SetPer sets the Per field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DebounceWait) SetPer(per EntityType) {
+	d.Per = per
+	d.require(debounceWaitFieldPer)
+}
+
+func (d *DebounceWait) UnmarshalJSON(data []byte) error {
+	type unmarshaler DebounceWait
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DebounceWait(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DebounceWait) MarshalJSON() ([]byte, error) {
+	type embed DebounceWait
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DebounceWait) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
+// Fires `after` the matching event.
+var (
+	delayWaitFieldAfter = big.NewInt(1 << 0)
+	delayWaitFieldPer   = big.NewInt(1 << 1)
+)
+
+type DelayWait struct {
+	// How long to wait, from 5 minutes to 30 days. Not exact: the trigger fires no earlier than
+	// this, usually within a few minutes after it, and later if Maven is catching up after an
+	// outage.
+	After *TimeSpan `json:"after" url:"after"`
+	// Keeps one wait per entity of this type that the event references. While a wait is open
+	// for an entity, further matching events for it are ignored. An event that references no
+	// entity of this type, or more than one, waits on its own. Without `per`, every matching
+	// event waits on its own.
+	Per *EntityType `json:"per,omitempty" url:"per,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DelayWait) GetAfter() *TimeSpan {
+	if d == nil {
+		return nil
+	}
+	return d.After
+}
+
+func (d *DelayWait) GetPer() *EntityType {
+	if d == nil {
+		return nil
+	}
+	return d.Per
+}
+
+func (d *DelayWait) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DelayWait) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetAfter sets the After field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DelayWait) SetAfter(after *TimeSpan) {
+	d.After = after
+	d.require(delayWaitFieldAfter)
+}
+
+// SetPer sets the Per field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DelayWait) SetPer(per *EntityType) {
+	d.Per = per
+	d.require(delayWaitFieldPer)
+}
+
+func (d *DelayWait) UnmarshalJSON(data []byte) error {
+	type unmarshaler DelayWait
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DelayWait(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DelayWait) MarshalJSON() ([]byte, error) {
+	type embed DelayWait
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DelayWait) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
 var (
 	eventTriggerBaseFieldType      = big.NewInt(1 << 0)
 	eventTriggerBaseFieldCondition = big.NewInt(1 << 1)
+	eventTriggerBaseFieldSchedule  = big.NewInt(1 << 2)
+	eventTriggerBaseFieldWait      = big.NewInt(1 << 3)
+	eventTriggerBaseFieldRateLimit = big.NewInt(1 << 4)
 )
 
 type EventTriggerBase struct {
@@ -79,6 +317,21 @@ type EventTriggerBase struct {
 	//
 	// Shown in Agent Designer as "When".
 	Condition *EventCondition `json:"condition,omitempty" url:"condition,omitempty"`
+	// Fires the trigger on a timer instead of on events. A scheduled trigger rejects
+	// `condition` and `wait`, since the schedule decides when it fires. Each fire saves a
+	// `TRIGGER_SCHEDULE_FIRED` system event referencing this trigger, and the trigger receives
+	// that event.
+	//
+	// Only allowed on `EVENT_CREATED`.
+	Schedule *TriggerSchedule `json:"schedule,omitempty" url:"schedule,omitempty"`
+	// Fires the trigger some time after a matching event instead of immediately. Only allowed
+	// on `EVENT_CREATED`, and a scheduled trigger rejects it.
+	Wait *TriggerWait `json:"wait,omitempty" url:"wait,omitempty"`
+	// Caps how often the trigger is delivered. Deliveries over the limit are dropped, not
+	// queued or delayed, and each one is recorded as a `SUPPRESSED` trigger execution.
+	//
+	// Only allowed on `EVENT_CREATED`.
+	RateLimit *TriggerRateLimit `json:"rateLimit,omitempty" url:"rateLimit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -99,6 +352,27 @@ func (e *EventTriggerBase) GetCondition() *EventCondition {
 		return nil
 	}
 	return e.Condition
+}
+
+func (e *EventTriggerBase) GetSchedule() *TriggerSchedule {
+	if e == nil {
+		return nil
+	}
+	return e.Schedule
+}
+
+func (e *EventTriggerBase) GetWait() *TriggerWait {
+	if e == nil {
+		return nil
+	}
+	return e.Wait
+}
+
+func (e *EventTriggerBase) GetRateLimit() *TriggerRateLimit {
+	if e == nil {
+		return nil
+	}
+	return e.RateLimit
 }
 
 func (e *EventTriggerBase) GetExtraProperties() map[string]interface{} {
@@ -124,6 +398,27 @@ func (e *EventTriggerBase) SetType(type_ EventTriggerType) {
 func (e *EventTriggerBase) SetCondition(condition *EventCondition) {
 	e.Condition = condition
 	e.require(eventTriggerBaseFieldCondition)
+}
+
+// SetSchedule sets the Schedule field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerBase) SetSchedule(schedule *TriggerSchedule) {
+	e.Schedule = schedule
+	e.require(eventTriggerBaseFieldSchedule)
+}
+
+// SetWait sets the Wait field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerBase) SetWait(wait *TriggerWait) {
+	e.Wait = wait
+	e.require(eventTriggerBaseFieldWait)
+}
+
+// SetRateLimit sets the RateLimit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerBase) SetRateLimit(rateLimit *TriggerRateLimit) {
+	e.RateLimit = rateLimit
+	e.require(eventTriggerBaseFieldRateLimit)
 }
 
 func (e *EventTriggerBase) UnmarshalJSON(data []byte) error {
@@ -168,9 +463,12 @@ func (e *EventTriggerBase) String() string {
 var (
 	eventTriggerRequestFieldType        = big.NewInt(1 << 0)
 	eventTriggerRequestFieldCondition   = big.NewInt(1 << 1)
-	eventTriggerRequestFieldName        = big.NewInt(1 << 2)
-	eventTriggerRequestFieldDescription = big.NewInt(1 << 3)
-	eventTriggerRequestFieldTriggerID   = big.NewInt(1 << 4)
+	eventTriggerRequestFieldSchedule    = big.NewInt(1 << 2)
+	eventTriggerRequestFieldWait        = big.NewInt(1 << 3)
+	eventTriggerRequestFieldRateLimit   = big.NewInt(1 << 4)
+	eventTriggerRequestFieldName        = big.NewInt(1 << 5)
+	eventTriggerRequestFieldDescription = big.NewInt(1 << 6)
+	eventTriggerRequestFieldTriggerID   = big.NewInt(1 << 7)
 )
 
 type EventTriggerRequest struct {
@@ -191,6 +489,21 @@ type EventTriggerRequest struct {
 	//
 	// Shown in Agent Designer as "When".
 	Condition *EventCondition `json:"condition,omitempty" url:"condition,omitempty"`
+	// Fires the trigger on a timer instead of on events. A scheduled trigger rejects
+	// `condition` and `wait`, since the schedule decides when it fires. Each fire saves a
+	// `TRIGGER_SCHEDULE_FIRED` system event referencing this trigger, and the trigger receives
+	// that event.
+	//
+	// Only allowed on `EVENT_CREATED`.
+	Schedule *TriggerSchedule `json:"schedule,omitempty" url:"schedule,omitempty"`
+	// Fires the trigger some time after a matching event instead of immediately. Only allowed
+	// on `EVENT_CREATED`, and a scheduled trigger rejects it.
+	Wait *TriggerWait `json:"wait,omitempty" url:"wait,omitempty"`
+	// Caps how often the trigger is delivered. Deliveries over the limit are dropped, not
+	// queued or delayed, and each one is recorded as a `SUPPRESSED` trigger execution.
+	//
+	// Only allowed on `EVENT_CREATED`.
+	RateLimit *TriggerRateLimit `json:"rateLimit,omitempty" url:"rateLimit,omitempty"`
 	// The name of the trigger, displayed to end users. If not set, a name is derived from the app ID and trigger type.
 	Name *string `json:"name,omitempty" url:"name,omitempty"`
 	// The description of what the event trigger does, shown in the Maven Dashboard
@@ -217,6 +530,27 @@ func (e *EventTriggerRequest) GetCondition() *EventCondition {
 		return nil
 	}
 	return e.Condition
+}
+
+func (e *EventTriggerRequest) GetSchedule() *TriggerSchedule {
+	if e == nil {
+		return nil
+	}
+	return e.Schedule
+}
+
+func (e *EventTriggerRequest) GetWait() *TriggerWait {
+	if e == nil {
+		return nil
+	}
+	return e.Wait
+}
+
+func (e *EventTriggerRequest) GetRateLimit() *TriggerRateLimit {
+	if e == nil {
+		return nil
+	}
+	return e.RateLimit
 }
 
 func (e *EventTriggerRequest) GetName() *string {
@@ -263,6 +597,27 @@ func (e *EventTriggerRequest) SetType(type_ EventTriggerType) {
 func (e *EventTriggerRequest) SetCondition(condition *EventCondition) {
 	e.Condition = condition
 	e.require(eventTriggerRequestFieldCondition)
+}
+
+// SetSchedule sets the Schedule field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerRequest) SetSchedule(schedule *TriggerSchedule) {
+	e.Schedule = schedule
+	e.require(eventTriggerRequestFieldSchedule)
+}
+
+// SetWait sets the Wait field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerRequest) SetWait(wait *TriggerWait) {
+	e.Wait = wait
+	e.require(eventTriggerRequestFieldWait)
+}
+
+// SetRateLimit sets the RateLimit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerRequest) SetRateLimit(rateLimit *TriggerRateLimit) {
+	e.RateLimit = rateLimit
+	e.require(eventTriggerRequestFieldRateLimit)
 }
 
 // SetName sets the Name field and marks it as non-optional;
@@ -326,15 +681,22 @@ func (e *EventTriggerRequest) String() string {
 }
 
 var (
-	eventTriggerResponseFieldType        = big.NewInt(1 << 0)
-	eventTriggerResponseFieldCondition   = big.NewInt(1 << 1)
-	eventTriggerResponseFieldName        = big.NewInt(1 << 2)
-	eventTriggerResponseFieldDescription = big.NewInt(1 << 3)
-	eventTriggerResponseFieldCreatedAt   = big.NewInt(1 << 4)
-	eventTriggerResponseFieldUpdatedAt   = big.NewInt(1 << 5)
-	eventTriggerResponseFieldStatus      = big.NewInt(1 << 6)
-	eventTriggerResponseFieldTriggerID   = big.NewInt(1 << 7)
-	eventTriggerResponseFieldEnabled     = big.NewInt(1 << 8)
+	eventTriggerResponseFieldType         = big.NewInt(1 << 0)
+	eventTriggerResponseFieldCondition    = big.NewInt(1 << 1)
+	eventTriggerResponseFieldSchedule     = big.NewInt(1 << 2)
+	eventTriggerResponseFieldWait         = big.NewInt(1 << 3)
+	eventTriggerResponseFieldRateLimit    = big.NewInt(1 << 4)
+	eventTriggerResponseFieldName         = big.NewInt(1 << 5)
+	eventTriggerResponseFieldDescription  = big.NewInt(1 << 6)
+	eventTriggerResponseFieldCreatedAt    = big.NewInt(1 << 7)
+	eventTriggerResponseFieldUpdatedAt    = big.NewInt(1 << 8)
+	eventTriggerResponseFieldStatus       = big.NewInt(1 << 9)
+	eventTriggerResponseFieldCreatedBy    = big.NewInt(1 << 10)
+	eventTriggerResponseFieldUpdatedBy    = big.NewInt(1 << 11)
+	eventTriggerResponseFieldTriggerID    = big.NewInt(1 << 12)
+	eventTriggerResponseFieldEnabled      = big.NewInt(1 << 13)
+	eventTriggerResponseFieldNextFireAt   = big.NewInt(1 << 14)
+	eventTriggerResponseFieldTimingActive = big.NewInt(1 << 15)
 )
 
 type EventTriggerResponse struct {
@@ -355,6 +717,21 @@ type EventTriggerResponse struct {
 	//
 	// Shown in Agent Designer as "When".
 	Condition *EventCondition `json:"condition,omitempty" url:"condition,omitempty"`
+	// Fires the trigger on a timer instead of on events. A scheduled trigger rejects
+	// `condition` and `wait`, since the schedule decides when it fires. Each fire saves a
+	// `TRIGGER_SCHEDULE_FIRED` system event referencing this trigger, and the trigger receives
+	// that event.
+	//
+	// Only allowed on `EVENT_CREATED`.
+	Schedule *TriggerSchedule `json:"schedule,omitempty" url:"schedule,omitempty"`
+	// Fires the trigger some time after a matching event instead of immediately. Only allowed
+	// on `EVENT_CREATED`, and a scheduled trigger rejects it.
+	Wait *TriggerWait `json:"wait,omitempty" url:"wait,omitempty"`
+	// Caps how often the trigger is delivered. Deliveries over the limit are dropped, not
+	// queued or delayed, and each one is recorded as a `SUPPRESSED` trigger execution.
+	//
+	// Only allowed on `EVENT_CREATED`.
+	RateLimit *TriggerRateLimit `json:"rateLimit,omitempty" url:"rateLimit,omitempty"`
 	// The capability's display name, shown to whoever manages the agent. A trigger registered
 	// without one is named after the app that registered it and the event it fires on.
 	Name string `json:"name" url:"name"`
@@ -367,12 +744,24 @@ type EventTriggerResponse struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this event trigger
 	TriggerID *EntityID `json:"triggerId" url:"triggerId"`
 	// Deprecated. Superseded by `status`, which says the same thing for every capability type.
 	//
 	// Whether this trigger will be called by Maven.
 	Enabled bool `json:"enabled" url:"enabled"`
+	// When a scheduled trigger is next due, approximately. Absent for event triggers, for a
+	// disabled or uninstalled trigger, and for a schedule that has ended (past `endAt`, or
+	// after `maxFires` fires).
+	NextFireAt *time.Time `json:"nextFireAt,omitempty" url:"nextFireAt,omitempty"`
+	// Whether this trigger's `schedule`, `wait` or `rateLimit` is in effect. Absent when the
+	// trigger has none of them. False means timing is off for the agent, so the trigger is not
+	// delivered at all until timing is turned on or its timing fields are cleared.
+	TimingActive *bool `json:"timingActive,omitempty" url:"timingActive,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -393,6 +782,27 @@ func (e *EventTriggerResponse) GetCondition() *EventCondition {
 		return nil
 	}
 	return e.Condition
+}
+
+func (e *EventTriggerResponse) GetSchedule() *TriggerSchedule {
+	if e == nil {
+		return nil
+	}
+	return e.Schedule
+}
+
+func (e *EventTriggerResponse) GetWait() *TriggerWait {
+	if e == nil {
+		return nil
+	}
+	return e.Wait
+}
+
+func (e *EventTriggerResponse) GetRateLimit() *TriggerRateLimit {
+	if e == nil {
+		return nil
+	}
+	return e.RateLimit
 }
 
 func (e *EventTriggerResponse) GetName() string {
@@ -430,6 +840,20 @@ func (e *EventTriggerResponse) GetStatus() CapabilityStatus {
 	return e.Status
 }
 
+func (e *EventTriggerResponse) GetCreatedBy() *ChangeAuthor {
+	if e == nil {
+		return nil
+	}
+	return e.CreatedBy
+}
+
+func (e *EventTriggerResponse) GetUpdatedBy() *ChangeAuthor {
+	if e == nil {
+		return nil
+	}
+	return e.UpdatedBy
+}
+
 func (e *EventTriggerResponse) GetTriggerID() *EntityID {
 	if e == nil {
 		return nil
@@ -442,6 +866,20 @@ func (e *EventTriggerResponse) GetEnabled() bool {
 		return false
 	}
 	return e.Enabled
+}
+
+func (e *EventTriggerResponse) GetNextFireAt() *time.Time {
+	if e == nil {
+		return nil
+	}
+	return e.NextFireAt
+}
+
+func (e *EventTriggerResponse) GetTimingActive() *bool {
+	if e == nil {
+		return nil
+	}
+	return e.TimingActive
 }
 
 func (e *EventTriggerResponse) GetExtraProperties() map[string]interface{} {
@@ -467,6 +905,27 @@ func (e *EventTriggerResponse) SetType(type_ EventTriggerType) {
 func (e *EventTriggerResponse) SetCondition(condition *EventCondition) {
 	e.Condition = condition
 	e.require(eventTriggerResponseFieldCondition)
+}
+
+// SetSchedule sets the Schedule field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetSchedule(schedule *TriggerSchedule) {
+	e.Schedule = schedule
+	e.require(eventTriggerResponseFieldSchedule)
+}
+
+// SetWait sets the Wait field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetWait(wait *TriggerWait) {
+	e.Wait = wait
+	e.require(eventTriggerResponseFieldWait)
+}
+
+// SetRateLimit sets the RateLimit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetRateLimit(rateLimit *TriggerRateLimit) {
+	e.RateLimit = rateLimit
+	e.require(eventTriggerResponseFieldRateLimit)
 }
 
 // SetName sets the Name field and marks it as non-optional;
@@ -504,6 +963,20 @@ func (e *EventTriggerResponse) SetStatus(status CapabilityStatus) {
 	e.require(eventTriggerResponseFieldStatus)
 }
 
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	e.CreatedBy = createdBy
+	e.require(eventTriggerResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	e.UpdatedBy = updatedBy
+	e.require(eventTriggerResponseFieldUpdatedBy)
+}
+
 // SetTriggerID sets the TriggerID field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (e *EventTriggerResponse) SetTriggerID(triggerID *EntityID) {
@@ -518,12 +991,27 @@ func (e *EventTriggerResponse) SetEnabled(enabled bool) {
 	e.require(eventTriggerResponseFieldEnabled)
 }
 
+// SetNextFireAt sets the NextFireAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetNextFireAt(nextFireAt *time.Time) {
+	e.NextFireAt = nextFireAt
+	e.require(eventTriggerResponseFieldNextFireAt)
+}
+
+// SetTimingActive sets the TimingActive field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetTimingActive(timingActive *bool) {
+	e.TimingActive = timingActive
+	e.require(eventTriggerResponseFieldTimingActive)
+}
+
 func (e *EventTriggerResponse) UnmarshalJSON(data []byte) error {
 	type embed EventTriggerResponse
 	var unmarshaler = struct {
 		embed
-		CreatedAt *internal.DateTime `json:"createdAt"`
-		UpdatedAt *internal.DateTime `json:"updatedAt"`
+		CreatedAt  *internal.DateTime `json:"createdAt"`
+		UpdatedAt  *internal.DateTime `json:"updatedAt"`
+		NextFireAt *internal.DateTime `json:"nextFireAt,omitempty"`
 	}{
 		embed: embed(*e),
 	}
@@ -533,6 +1021,7 @@ func (e *EventTriggerResponse) UnmarshalJSON(data []byte) error {
 	*e = EventTriggerResponse(unmarshaler.embed)
 	e.CreatedAt = unmarshaler.CreatedAt.Time()
 	e.UpdatedAt = unmarshaler.UpdatedAt.Time()
+	e.NextFireAt = unmarshaler.NextFireAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *e)
 	if err != nil {
 		return err
@@ -546,12 +1035,14 @@ func (e *EventTriggerResponse) MarshalJSON() ([]byte, error) {
 	type embed EventTriggerResponse
 	var marshaler = struct {
 		embed
-		CreatedAt *internal.DateTime `json:"createdAt"`
-		UpdatedAt *internal.DateTime `json:"updatedAt"`
+		CreatedAt  *internal.DateTime `json:"createdAt"`
+		UpdatedAt  *internal.DateTime `json:"updatedAt"`
+		NextFireAt *internal.DateTime `json:"nextFireAt,omitempty"`
 	}{
-		embed:     embed(*e),
-		CreatedAt: internal.NewDateTime(e.CreatedAt),
-		UpdatedAt: internal.NewDateTime(e.UpdatedAt),
+		embed:      embed(*e),
+		CreatedAt:  internal.NewDateTime(e.CreatedAt),
+		UpdatedAt:  internal.NewDateTime(e.UpdatedAt),
+		NextFireAt: internal.NewOptionalDateTime(e.NextFireAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, e.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -845,6 +1336,384 @@ func (e *EventTriggersSearchResponse) String() string {
 	return fmt.Sprintf("%#v", e)
 }
 
+// Fires once per day or per week. Without `at`, Maven picks the time within each interval
+// and spreads triggers across it; a day is then any 24 hours and a week any 7 days, not a
+// calendar day or week in a timezone. With `at`, it fires at that wall-clock time in
+// `timezone`, so a daily report can land at 09:00 New York time through daylight-saving
+// changes. Triggers set to the same time are not spread out.
+var (
+	intervalScheduleFieldEvery    = big.NewInt(1 << 0)
+	intervalScheduleFieldAt       = big.NewInt(1 << 1)
+	intervalScheduleFieldTimezone = big.NewInt(1 << 2)
+	intervalScheduleFieldDay      = big.NewInt(1 << 3)
+)
+
+type IntervalSchedule struct {
+	Every ScheduleInterval `json:"every" url:"every"`
+	// The local time to fire, as a 24-hour `HH:mm` time from "00:00" to "23:59", e.g. "09:00". Requires `timezone`, and `day` when `every` is `WEEK`.
+	At *string `json:"at,omitempty" url:"at,omitempty"`
+	// The IANA timezone `at` is read in (e.g. "America/New_York"). Required with `at`, and not allowed without it. Fixed offsets (e.g. "-08:00") and legacy IDs (e.g. "EST") are accepted, but they do not follow daylight saving. Clients can prefill it from the agent's `defaultTimezone`.
+	Timezone *string `json:"timezone,omitempty" url:"timezone,omitempty"`
+	// The day of the week a weekly schedule fires on. Required when `every` is `WEEK` and `at` is set; not allowed with `DAY` or without `at`.
+	Day *DayOfWeek `json:"day,omitempty" url:"day,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (i *IntervalSchedule) GetEvery() ScheduleInterval {
+	if i == nil {
+		return ""
+	}
+	return i.Every
+}
+
+func (i *IntervalSchedule) GetAt() *string {
+	if i == nil {
+		return nil
+	}
+	return i.At
+}
+
+func (i *IntervalSchedule) GetTimezone() *string {
+	if i == nil {
+		return nil
+	}
+	return i.Timezone
+}
+
+func (i *IntervalSchedule) GetDay() *DayOfWeek {
+	if i == nil {
+		return nil
+	}
+	return i.Day
+}
+
+func (i *IntervalSchedule) GetExtraProperties() map[string]interface{} {
+	return i.extraProperties
+}
+
+func (i *IntervalSchedule) require(field *big.Int) {
+	if i.explicitFields == nil {
+		i.explicitFields = big.NewInt(0)
+	}
+	i.explicitFields.Or(i.explicitFields, field)
+}
+
+// SetEvery sets the Every field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntervalSchedule) SetEvery(every ScheduleInterval) {
+	i.Every = every
+	i.require(intervalScheduleFieldEvery)
+}
+
+// SetAt sets the At field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntervalSchedule) SetAt(at *string) {
+	i.At = at
+	i.require(intervalScheduleFieldAt)
+}
+
+// SetTimezone sets the Timezone field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntervalSchedule) SetTimezone(timezone *string) {
+	i.Timezone = timezone
+	i.require(intervalScheduleFieldTimezone)
+}
+
+// SetDay sets the Day field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntervalSchedule) SetDay(day *DayOfWeek) {
+	i.Day = day
+	i.require(intervalScheduleFieldDay)
+}
+
+func (i *IntervalSchedule) UnmarshalJSON(data []byte) error {
+	type unmarshaler IntervalSchedule
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*i = IntervalSchedule(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *i)
+	if err != nil {
+		return err
+	}
+	i.extraProperties = extraProperties
+	i.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (i *IntervalSchedule) MarshalJSON() ([]byte, error) {
+	type embed IntervalSchedule
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*i),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, i.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (i *IntervalSchedule) String() string {
+	if len(i.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(i.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(i); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", i)
+}
+
+type ScheduleInterval string
+
+const (
+	// Daily. Without `at`, about once every 24 hours.
+	ScheduleIntervalDay ScheduleInterval = "DAY"
+	// Weekly. Without `at`, about once every 7 days.
+	ScheduleIntervalWeek ScheduleInterval = "WEEK"
+)
+
+func NewScheduleIntervalFromString(s string) (ScheduleInterval, error) {
+	switch s {
+	case "DAY":
+		return ScheduleIntervalDay, nil
+	case "WEEK":
+		return ScheduleIntervalWeek, nil
+	}
+	var t ScheduleInterval
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (s ScheduleInterval) Ptr() *ScheduleInterval {
+	return &s
+}
+
+// How often a scheduled trigger fires. Only `interval` is supported today; cron schedules are
+// planned as another member.
+type ScheduleSpec struct {
+	ScheduleType string
+	Interval     *IntervalSchedule
+}
+
+func (s *ScheduleSpec) GetScheduleType() string {
+	if s == nil {
+		return ""
+	}
+	return s.ScheduleType
+}
+
+func (s *ScheduleSpec) GetInterval() *IntervalSchedule {
+	if s == nil {
+		return nil
+	}
+	return s.Interval
+}
+
+func (s *ScheduleSpec) UnmarshalJSON(data []byte) error {
+	var unmarshaler struct {
+		ScheduleType string `json:"scheduleType"`
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	s.ScheduleType = unmarshaler.ScheduleType
+	if unmarshaler.ScheduleType == "" {
+		return fmt.Errorf("%T did not include discriminant scheduleType", s)
+	}
+	switch unmarshaler.ScheduleType {
+	case "interval":
+		value := new(IntervalSchedule)
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		s.Interval = value
+	}
+	return nil
+}
+
+func (s ScheduleSpec) MarshalJSON() ([]byte, error) {
+	if err := s.validate(); err != nil {
+		return nil, err
+	}
+	if s.Interval != nil {
+		return internal.MarshalJSONWithExtraProperty(s.Interval, "scheduleType", "interval")
+	}
+	return nil, fmt.Errorf("type %T does not define a non-empty union type", s)
+}
+
+type ScheduleSpecVisitor interface {
+	VisitInterval(*IntervalSchedule) error
+}
+
+func (s *ScheduleSpec) Accept(visitor ScheduleSpecVisitor) error {
+	if s.Interval != nil {
+		return visitor.VisitInterval(s.Interval)
+	}
+	return fmt.Errorf("type %T does not define a non-empty union type", s)
+}
+
+func (s *ScheduleSpec) validate() error {
+	if s == nil {
+		return fmt.Errorf("type %T is nil", s)
+	}
+	var fields []string
+	if s.Interval != nil {
+		fields = append(fields, "interval")
+	}
+	if len(fields) == 0 {
+		if s.ScheduleType != "" {
+			return fmt.Errorf("type %T defines a discriminant set to %q but the field is not set", s, s.ScheduleType)
+		}
+		return fmt.Errorf("type %T is empty", s)
+	}
+	if len(fields) > 1 {
+		return fmt.Errorf("type %T defines values for %s, but only one value is allowed", s, fields)
+	}
+	if s.ScheduleType != "" {
+		field := fields[0]
+		if s.ScheduleType != field {
+			return fmt.Errorf(
+				"type %T defines a discriminant set to %q, but it does not match the %T field; either remove or update the discriminant to match",
+				s,
+				s.ScheduleType,
+				s,
+			)
+		}
+	}
+	return nil
+}
+
+// A length of time, as a count of a unit: `{ "value": 30, "unit": "MINUTES" }`,
+// `{ "value": 3, "unit": "DAYS" }` or `{ "value": 2, "unit": "WEEKS" }`. A day is 24 hours and a
+// week 7 days, not calendar days in a timezone. Each field that takes one states its own range.
+var (
+	timeSpanFieldValue = big.NewInt(1 << 0)
+	timeSpanFieldUnit  = big.NewInt(1 << 1)
+)
+
+type TimeSpan struct {
+	Value int          `json:"value" url:"value"`
+	Unit  TimeSpanUnit `json:"unit" url:"unit"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (t *TimeSpan) GetValue() int {
+	if t == nil {
+		return 0
+	}
+	return t.Value
+}
+
+func (t *TimeSpan) GetUnit() TimeSpanUnit {
+	if t == nil {
+		return ""
+	}
+	return t.Unit
+}
+
+func (t *TimeSpan) GetExtraProperties() map[string]interface{} {
+	return t.extraProperties
+}
+
+func (t *TimeSpan) require(field *big.Int) {
+	if t.explicitFields == nil {
+		t.explicitFields = big.NewInt(0)
+	}
+	t.explicitFields.Or(t.explicitFields, field)
+}
+
+// SetValue sets the Value field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TimeSpan) SetValue(value int) {
+	t.Value = value
+	t.require(timeSpanFieldValue)
+}
+
+// SetUnit sets the Unit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TimeSpan) SetUnit(unit TimeSpanUnit) {
+	t.Unit = unit
+	t.require(timeSpanFieldUnit)
+}
+
+func (t *TimeSpan) UnmarshalJSON(data []byte) error {
+	type unmarshaler TimeSpan
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*t = TimeSpan(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *t)
+	if err != nil {
+		return err
+	}
+	t.extraProperties = extraProperties
+	t.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (t *TimeSpan) MarshalJSON() ([]byte, error) {
+	type embed TimeSpan
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*t),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (t *TimeSpan) String() string {
+	if len(t.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(t.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(t); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", t)
+}
+
+type TimeSpanUnit string
+
+const (
+	TimeSpanUnitMinutes TimeSpanUnit = "MINUTES"
+	TimeSpanUnitHours   TimeSpanUnit = "HOURS"
+	TimeSpanUnitDays    TimeSpanUnit = "DAYS"
+	TimeSpanUnitWeeks   TimeSpanUnit = "WEEKS"
+)
+
+func NewTimeSpanUnitFromString(s string) (TimeSpanUnit, error) {
+	switch s {
+	case "MINUTES":
+		return TimeSpanUnitMinutes, nil
+	case "HOURS":
+		return TimeSpanUnitHours, nil
+	case "DAYS":
+		return TimeSpanUnitDays, nil
+	case "WEEKS":
+		return TimeSpanUnitWeeks, nil
+	}
+	var t TimeSpanUnit
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (t TimeSpanUnit) Ptr() *TimeSpanUnit {
+	return &t
+}
+
 type TriggerField string
 
 const (
@@ -865,4 +1734,464 @@ func NewTriggerFieldFromString(s string) (TriggerField, error) {
 
 func (t TriggerField) Ptr() *TriggerField {
 	return &t
+}
+
+// At most `max` deliveries in any rolling `window`: per trigger, or with `per`, per entity of
+// that type the event references (an event referencing none, or more than one, is not
+// limited). Deliveries over the limit are dropped, never queued or delayed, and
+// each one is recorded as a `SUPPRESSED` trigger execution. Only a delivery's first attempt
+// counts, so retries do not use up the window. Unlike a wait, the window is exact.
+var (
+	triggerRateLimitFieldMax    = big.NewInt(1 << 0)
+	triggerRateLimitFieldWindow = big.NewInt(1 << 1)
+	triggerRateLimitFieldPer    = big.NewInt(1 << 2)
+)
+
+type TriggerRateLimit struct {
+	// Deliveries allowed per window. Defaults to 1.
+	Max *int `json:"max,omitempty" url:"max,omitempty"`
+	// The rolling window, from 5 minutes to 30 days.
+	Window *TimeSpan `json:"window" url:"window"`
+	// Counts deliveries per entity of this type that the event references, such as one limit
+	// per conversation. An event that references no entity of this type, or more than one, is
+	// not limited. Without `per`, the limit covers the whole trigger.
+	Per *EntityType `json:"per,omitempty" url:"per,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (t *TriggerRateLimit) GetMax() *int {
+	if t == nil {
+		return nil
+	}
+	return t.Max
+}
+
+func (t *TriggerRateLimit) GetWindow() *TimeSpan {
+	if t == nil {
+		return nil
+	}
+	return t.Window
+}
+
+func (t *TriggerRateLimit) GetPer() *EntityType {
+	if t == nil {
+		return nil
+	}
+	return t.Per
+}
+
+func (t *TriggerRateLimit) GetExtraProperties() map[string]interface{} {
+	return t.extraProperties
+}
+
+func (t *TriggerRateLimit) require(field *big.Int) {
+	if t.explicitFields == nil {
+		t.explicitFields = big.NewInt(0)
+	}
+	t.explicitFields.Or(t.explicitFields, field)
+}
+
+// SetMax sets the Max field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerRateLimit) SetMax(max *int) {
+	t.Max = max
+	t.require(triggerRateLimitFieldMax)
+}
+
+// SetWindow sets the Window field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerRateLimit) SetWindow(window *TimeSpan) {
+	t.Window = window
+	t.require(triggerRateLimitFieldWindow)
+}
+
+// SetPer sets the Per field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerRateLimit) SetPer(per *EntityType) {
+	t.Per = per
+	t.require(triggerRateLimitFieldPer)
+}
+
+func (t *TriggerRateLimit) UnmarshalJSON(data []byte) error {
+	type unmarshaler TriggerRateLimit
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*t = TriggerRateLimit(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *t)
+	if err != nil {
+		return err
+	}
+	t.extraProperties = extraProperties
+	t.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (t *TriggerRateLimit) MarshalJSON() ([]byte, error) {
+	type embed TriggerRateLimit
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*t),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (t *TriggerRateLimit) String() string {
+	if len(t.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(t.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(t); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", t)
+}
+
+// When a scheduled trigger fires.
+//
+// Without `at`, fires about once per interval: Maven chooses when within each interval and
+// spreads triggers across it. With `at`, fires at that local time in `timezone`, on `day` for a
+// weekly schedule; a time a daylight-saving change skips fires later by the change's length,
+// and one it repeats fires once. Either way a fire can be late. Fires missed while Maven was
+// unavailable are not made up: the schedule fires once and carries on. A disabled or
+// uninstalled trigger fires nothing while it is off; enabling or reinstalling it starts again
+// at its next due time, with no fire at once.
+//
+// If the previous fire is still being delivered when the next one is due, the new fire is
+// recorded as a `SUPPRESSED` trigger execution and not sent.
+//
+// To stop a schedule, disable the trigger, remove the schedule, or set `endAt` or `maxFires`.
+var (
+	triggerScheduleFieldSpec     = big.NewInt(1 << 0)
+	triggerScheduleFieldEndAt    = big.NewInt(1 << 1)
+	triggerScheduleFieldMaxFires = big.NewInt(1 << 2)
+)
+
+type TriggerSchedule struct {
+	// How often the trigger fires.
+	Spec *ScheduleSpec `json:"spec" url:"spec"`
+	// No fires after this time.
+	EndAt *time.Time `json:"endAt,omitempty" url:"endAt,omitempty"`
+	// Stops after this many fires, counted from when the schedule last changed. Registering
+	// or patching the same schedule again keeps the count. Changing `spec` (its `every`, `at`,
+	// `timezone` or `day`), `endAt` or `maxFires` counts as a new schedule and restarts the
+	// count, so raising `maxFires` from 3 to 5 allows 5 more fires.
+	MaxFires *int `json:"maxFires,omitempty" url:"maxFires,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (t *TriggerSchedule) GetSpec() *ScheduleSpec {
+	if t == nil {
+		return nil
+	}
+	return t.Spec
+}
+
+func (t *TriggerSchedule) GetEndAt() *time.Time {
+	if t == nil {
+		return nil
+	}
+	return t.EndAt
+}
+
+func (t *TriggerSchedule) GetMaxFires() *int {
+	if t == nil {
+		return nil
+	}
+	return t.MaxFires
+}
+
+func (t *TriggerSchedule) GetExtraProperties() map[string]interface{} {
+	return t.extraProperties
+}
+
+func (t *TriggerSchedule) require(field *big.Int) {
+	if t.explicitFields == nil {
+		t.explicitFields = big.NewInt(0)
+	}
+	t.explicitFields.Or(t.explicitFields, field)
+}
+
+// SetSpec sets the Spec field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerSchedule) SetSpec(spec *ScheduleSpec) {
+	t.Spec = spec
+	t.require(triggerScheduleFieldSpec)
+}
+
+// SetEndAt sets the EndAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerSchedule) SetEndAt(endAt *time.Time) {
+	t.EndAt = endAt
+	t.require(triggerScheduleFieldEndAt)
+}
+
+// SetMaxFires sets the MaxFires field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerSchedule) SetMaxFires(maxFires *int) {
+	t.MaxFires = maxFires
+	t.require(triggerScheduleFieldMaxFires)
+}
+
+func (t *TriggerSchedule) UnmarshalJSON(data []byte) error {
+	type embed TriggerSchedule
+	var unmarshaler = struct {
+		embed
+		EndAt *internal.DateTime `json:"endAt,omitempty"`
+	}{
+		embed: embed(*t),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	*t = TriggerSchedule(unmarshaler.embed)
+	t.EndAt = unmarshaler.EndAt.TimePtr()
+	extraProperties, err := internal.ExtractExtraProperties(data, *t)
+	if err != nil {
+		return err
+	}
+	t.extraProperties = extraProperties
+	t.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (t *TriggerSchedule) MarshalJSON() ([]byte, error) {
+	type embed TriggerSchedule
+	var marshaler = struct {
+		embed
+		EndAt *internal.DateTime `json:"endAt,omitempty"`
+	}{
+		embed: embed(*t),
+		EndAt: internal.NewOptionalDateTime(t.EndAt),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (t *TriggerSchedule) String() string {
+	if len(t.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(t.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(t); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", t)
+}
+
+// How long after a matching event the trigger fires.
+//
+// Before firing, Maven checks that the trigger is still enabled and still matches the event,
+// so a trigger disabled or edited while waiting does not fire for it.
+type TriggerWait struct {
+	WaitType string
+	Delay    *DelayWait
+	Debounce *DebounceWait
+}
+
+func (t *TriggerWait) GetWaitType() string {
+	if t == nil {
+		return ""
+	}
+	return t.WaitType
+}
+
+func (t *TriggerWait) GetDelay() *DelayWait {
+	if t == nil {
+		return nil
+	}
+	return t.Delay
+}
+
+func (t *TriggerWait) GetDebounce() *DebounceWait {
+	if t == nil {
+		return nil
+	}
+	return t.Debounce
+}
+
+func (t *TriggerWait) UnmarshalJSON(data []byte) error {
+	var unmarshaler struct {
+		WaitType string `json:"waitType"`
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	t.WaitType = unmarshaler.WaitType
+	if unmarshaler.WaitType == "" {
+		return fmt.Errorf("%T did not include discriminant waitType", t)
+	}
+	switch unmarshaler.WaitType {
+	case "delay":
+		value := new(DelayWait)
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		t.Delay = value
+	case "debounce":
+		value := new(DebounceWait)
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		t.Debounce = value
+	}
+	return nil
+}
+
+func (t TriggerWait) MarshalJSON() ([]byte, error) {
+	if err := t.validate(); err != nil {
+		return nil, err
+	}
+	if t.Delay != nil {
+		return internal.MarshalJSONWithExtraProperty(t.Delay, "waitType", "delay")
+	}
+	if t.Debounce != nil {
+		return internal.MarshalJSONWithExtraProperty(t.Debounce, "waitType", "debounce")
+	}
+	return nil, fmt.Errorf("type %T does not define a non-empty union type", t)
+}
+
+type TriggerWaitVisitor interface {
+	VisitDelay(*DelayWait) error
+	VisitDebounce(*DebounceWait) error
+}
+
+func (t *TriggerWait) Accept(visitor TriggerWaitVisitor) error {
+	if t.Delay != nil {
+		return visitor.VisitDelay(t.Delay)
+	}
+	if t.Debounce != nil {
+		return visitor.VisitDebounce(t.Debounce)
+	}
+	return fmt.Errorf("type %T does not define a non-empty union type", t)
+}
+
+func (t *TriggerWait) validate() error {
+	if t == nil {
+		return fmt.Errorf("type %T is nil", t)
+	}
+	var fields []string
+	if t.Delay != nil {
+		fields = append(fields, "delay")
+	}
+	if t.Debounce != nil {
+		fields = append(fields, "debounce")
+	}
+	if len(fields) == 0 {
+		if t.WaitType != "" {
+			return fmt.Errorf("type %T defines a discriminant set to %q but the field is not set", t, t.WaitType)
+		}
+		return fmt.Errorf("type %T is empty", t)
+	}
+	if len(fields) > 1 {
+		return fmt.Errorf("type %T defines values for %s, but only one value is allowed", t, fields)
+	}
+	if t.WaitType != "" {
+		field := fields[0]
+		if t.WaitType != field {
+			return fmt.Errorf(
+				"type %T defines a discriminant set to %q, but it does not match the %T field; either remove or update the discriminant to match",
+				t,
+				t.WaitType,
+				t,
+			)
+		}
+	}
+	return nil
+}
+
+var (
+	triggerWaitBaseFieldAfter = big.NewInt(1 << 0)
+)
+
+type TriggerWaitBase struct {
+	// How long to wait, from 5 minutes to 30 days. Not exact: the trigger fires no earlier than
+	// this, usually within a few minutes after it, and later if Maven is catching up after an
+	// outage.
+	After *TimeSpan `json:"after" url:"after"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (t *TriggerWaitBase) GetAfter() *TimeSpan {
+	if t == nil {
+		return nil
+	}
+	return t.After
+}
+
+func (t *TriggerWaitBase) GetExtraProperties() map[string]interface{} {
+	return t.extraProperties
+}
+
+func (t *TriggerWaitBase) require(field *big.Int) {
+	if t.explicitFields == nil {
+		t.explicitFields = big.NewInt(0)
+	}
+	t.explicitFields.Or(t.explicitFields, field)
+}
+
+// SetAfter sets the After field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerWaitBase) SetAfter(after *TimeSpan) {
+	t.After = after
+	t.require(triggerWaitBaseFieldAfter)
+}
+
+func (t *TriggerWaitBase) UnmarshalJSON(data []byte) error {
+	type unmarshaler TriggerWaitBase
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*t = TriggerWaitBase(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *t)
+	if err != nil {
+		return err
+	}
+	t.extraProperties = extraProperties
+	t.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (t *TriggerWaitBase) MarshalJSON() ([]byte, error) {
+	type embed TriggerWaitBase
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*t),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, t.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (t *TriggerWaitBase) String() string {
+	if len(t.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(t.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(t); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", t)
 }

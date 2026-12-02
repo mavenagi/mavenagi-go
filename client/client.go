@@ -5,6 +5,7 @@ package client
 import (
 	actions "github.com/mavenagi/mavenagi-go/actions"
 	agents "github.com/mavenagi/mavenagi-go/agents"
+	agentvariants "github.com/mavenagi/mavenagi-go/agentvariants"
 	analytics "github.com/mavenagi/mavenagi-go/analytics"
 	appdirectory "github.com/mavenagi/mavenagi-go/appdirectory"
 	appsettings "github.com/mavenagi/mavenagi-go/appsettings"
@@ -33,6 +34,7 @@ import (
 
 type MavenAGI struct {
 	Actions              *actions.Client
+	AgentVariants        *agentvariants.Client
 	Agents               *agents.Client
 	Analytics            *analytics.Client
 	AppDirectory         *appdirectory.Client
@@ -73,6 +75,7 @@ func NewMavenAGI(opts ...option.RequestOption) *MavenAGI {
 	}
 	return &MavenAGI{
 		Actions:              actions.NewClient(options),
+		AgentVariants:        agentvariants.NewClient(options),
 		Agents:               agents.NewClient(options),
 		Analytics:            analytics.NewClient(options),
 		AppDirectory:         appdirectory.NewClient(options),

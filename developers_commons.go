@@ -1794,8 +1794,9 @@ func (m *MarketplaceApp) String() string {
 }
 
 // A detailed app definition used when rendering an app detail page within the app directory.
-// The installationInstructions and links have their placeholders filled in for the agent, and, once the
-// app is installed, so do the instructions and previewUrl. See [Placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders).
+// The installationInstructions, instructions and links have their placeholders filled in for the agent,
+// and, once the app is installed, so does the previewUrl. Before the app is installed, settings
+// placeholders in the instructions are left as written, such as `${settings.region}`. See [Placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders).
 var (
 	marketplaceAppDetailFieldID                       = big.NewInt(1 << 0)
 	marketplaceAppDetailFieldName                     = big.NewInt(1 << 1)

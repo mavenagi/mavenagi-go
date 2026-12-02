@@ -67,6 +67,13 @@ func (c *Client) SearchKnowledgeBases(
 
 // Update a knowledge base or create it if it doesn't exist.
 //
+// Every knowledge base this endpoint creates has type `API`. The request has no type field.
+//
+// Creating a knowledge base also opens its first version. To load it, add documents with
+// `createKnowledgeDocument` and then call `finalizeKnowledgeBaseVersion`. Do not call
+// `createKnowledgeBaseVersion` right after creating the knowledge base: it fails that first
+// version and opens a second one. Updating an existing knowledge base does not open a version.
+//
 // <Note>**Required permission:** `edit:agents`</Note>
 func (c *Client) CreateOrUpdateKnowledgeBase(
 	ctx context.Context,
@@ -161,6 +168,10 @@ func (c *Client) CancelKnowledgeBaseVersion(
 
 // Rolls the knowledge base back to its previous published version.
 //
+// <Warning>This endpoint is in development and is not supported on every agent yet. Where it
+// isn't, it returns 404. It also returns 404 when the knowledge base has no earlier published
+// version to roll back to.</Warning>
+//
 // <Note>**Required permission:** `edit:agents`</Note>
 func (c *Client) RollbackKnowledgeBaseVersion(
 	ctx context.Context,
@@ -205,8 +216,13 @@ func (c *Client) PatchKnowledgeBase(
 }
 
 // Create a new knowledge base version.
+// The knowledge base is looked up under the calling app, so these calls can't reach a knowledge base another app created.
 //
 // If an existing version is in progress, then that version will be finalized in an error state.
+//
+// A new knowledge base already has an open first version from `createOrUpdateKnowledgeBase`.
+// Add the first documents to that version and finalize it. Call this endpoint for later
+// refreshes. Calling it right after creating the knowledge base leaves the first version `FAILED`.
 //
 // If another version create for the same knowledge base is still in progress, this request may
 // return 503 with a `Retry-After` header. Nothing is changed in that case, so it is safe to retry.
@@ -232,6 +248,7 @@ func (c *Client) CreateKnowledgeBaseVersion(
 }
 
 // Finalize the latest knowledge base version. Required to indicate the version is complete. Will throw an exception if the latest version is not in progress.
+// The knowledge base is looked up under the calling app, so these calls can't reach a knowledge base another app created.
 //
 // A `FULL` version starts empty and replaces the live documents. Finalizing a `FULL` version
 // with status `SUCCEEDED` (the default when `status` is omitted) succeeds even if no
@@ -332,6 +349,7 @@ func (c *Client) SearchKnowledgeDocuments(
 
 // Create or update a knowledge document. Requires an existing knowledge base with an in progress version.
 // Will throw an exception if the latest version is not in progress.
+// The knowledge base is looked up under the calling app, so these calls can't reach a knowledge base another app created.
 //
 // <Tip>
 // This API maintains document version history. If for the same reference ID none of the `title`, `text`, `sourceUrl`, `metadata` fields
@@ -360,6 +378,7 @@ func (c *Client) CreateKnowledgeDocument(
 
 // Delete knowledge document from a specific version.
 // Requires an existing knowledge base with an in progress version of type PARTIAL. Will throw an exception if the version is not in progress.
+// The knowledge base is looked up under the calling app, so these calls can't reach a knowledge base another app created.
 //
 // <Note>**Required permission:** `delete:documents`</Note>
 func (c *Client) DeleteKnowledgeDocument(

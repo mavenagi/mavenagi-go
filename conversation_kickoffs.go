@@ -67,7 +67,9 @@ var (
 	conversationKickoffFieldCreatedAt   = big.NewInt(1 << 2)
 	conversationKickoffFieldUpdatedAt   = big.NewInt(1 << 3)
 	conversationKickoffFieldStatus      = big.NewInt(1 << 4)
-	conversationKickoffFieldKickoffID   = big.NewInt(1 << 5)
+	conversationKickoffFieldCreatedBy   = big.NewInt(1 << 5)
+	conversationKickoffFieldUpdatedBy   = big.NewInt(1 << 6)
+	conversationKickoffFieldKickoffID   = big.NewInt(1 << 7)
 )
 
 type ConversationKickoff struct {
@@ -83,6 +85,10 @@ type ConversationKickoff struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this Conversation Kickoff.
 	KickoffID *EntityID `json:"kickoffId" url:"kickoffId"`
 
@@ -126,6 +132,20 @@ func (c *ConversationKickoff) GetStatus() CapabilityStatus {
 		return ""
 	}
 	return c.Status
+}
+
+func (c *ConversationKickoff) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *ConversationKickoff) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *ConversationKickoff) GetKickoffID() *EntityID {
@@ -179,6 +199,20 @@ func (c *ConversationKickoff) SetUpdatedAt(updatedAt time.Time) {
 func (c *ConversationKickoff) SetStatus(status CapabilityStatus) {
 	c.Status = status
 	c.require(conversationKickoffFieldStatus)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationKickoff) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(conversationKickoffFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationKickoff) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(conversationKickoffFieldUpdatedBy)
 }
 
 // SetKickoffID sets the KickoffID field and marks it as non-optional;

@@ -58,7 +58,7 @@ type ConversationGetRequest struct {
 	AppID *string `json:"-" url:"appId,omitempty"`
 	// The language to translate the conversation analysis into
 	TranslationLanguage *string `json:"-" url:"translationLanguage,omitempty"`
-	// Whether to return `logic` on each bot message. Defaults to `true`. Pass `false` to leave it out, which makes the response much smaller.
+	// Whether to return `logic` on each bot message. Defaults to `true`. Pass `false` to leave it out, which makes the response much smaller. Its `knowledge` item lists the documents the agent reviewed and used, including ones without a URL that `metadata.sources` leaves out.
 	IncludeLogic *bool `json:"-" url:"includeLogic,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1273,8 +1273,11 @@ var (
 )
 
 type AskStreamMetadataEvent struct {
-	FollowupQuestions []string  `json:"followupQuestions" url:"followupQuestions"`
-	Sources           []*Source `json:"sources" url:"sources"`
+	FollowupQuestions []string `json:"followupQuestions" url:"followupQuestions"`
+	// The knowledge documents the answer's text cites, one per URL. A document without a URL is
+	// left out, so this is often empty. For every document the agent reviewed and used, read the
+	// `knowledge` item in the message's `logic`, which conversation `get` returns by default.
+	Sources []*Source `json:"sources" url:"sources"`
 	// The language of the message in ISO 639-1 code format
 	Language *string `json:"language,omitempty" url:"language,omitempty"`
 
@@ -1714,7 +1717,7 @@ func (a *AskStreamTextEvent) String() string {
 // Fields used to filter conversations by billing status:
 // - ELIGIBLE_AND_BILLABLE: Billable conversations with a RESOLVED resolution status. Shown in Agent Designer as "Billable".
 // - ELIGIBLE_AND_NOT_BILLABLE: Eligible conversations that are not RESOLVED. Shown in Agent Designer as "Not billable". Includes ERROR, IN_PROGRESS, ESCALATED, INCOMPLETE, and NEGATIVE_FEEDBACK.
-// - INELIGIBLE: Conversations excluded from billing consideration. Includes CONTENT_SAFETY_FLAGGED, PROMPT_ATTACK_FLAGGED, HANGUP, INELIGIBLE, and UNKNOWN. Shown in Agent Designer as "Not eligible". This differs from the INELIGIBLE resolution status, which covers copilot chat and Advice conversations only.
+// - INELIGIBLE: Conversations excluded from billing consideration. Includes CONTENT_SAFETY_FLAGGED, PROMPT_ATTACK_FLAGGED, HANGUP, INELIGIBLE, and UNKNOWN. Shown in Agent Designer as "Not eligible". This differs from the INELIGIBLE resolution status, which covers copilot chat conversations only.
 //
 // Resolution-based pricing bills ELIGIBLE_AND_BILLABLE conversations. Volume-based pricing, used
 // for Voice and Proactive, bills ELIGIBLE_AND_BILLABLE and ELIGIBLE_AND_NOT_BILLABLE conversations.
@@ -3115,7 +3118,8 @@ type ConversationRequest struct {
 	ConversationID *EntityIDBase `json:"conversationId" url:"conversationId"`
 	// Additional context used for simulation runs. When provided, this conversation will be treated as a simulation and
 	// may only be created by apps with the appropriate permission. Simulation conversations are excluded from normal
-	// search results unless explicitly included via the `simulationFilter` field.
+	// search results unless explicitly included via the `simulationFilter` field. It applies only when the conversation
+	// is created: initializing an existing conversation with it does not turn that conversation into a simulation.
 	SimulationContext *SimulationContext `json:"simulationContext,omitempty" url:"simulationContext,omitempty"`
 	// The subject of the conversation
 	Subject *string `json:"subject,omitempty" url:"subject,omitempty"`
@@ -5041,6 +5045,18 @@ const (
 	NumericConversationFieldCsat                 NumericConversationField = "Csat"
 	NumericConversationFieldActionExecutionCount NumericConversationField = "ActionExecutionCount"
 	NumericConversationFieldActionErrorCount     NumericConversationField = "ActionErrorCount"
+	// How long each action call took, in milliseconds. Measured per action call rather than per
+	// conversation, so a conversation with twenty calls contributes twenty values. A call with
+	// no measured duration contributes none, rather than zero: one that timed out or threw
+	// before it ran, and every call recorded before per-action timing (September 2026).
+	//
+	// Grouping by `Actions` with this metric gives one series per action, each holding only
+	// that action's calls; an action none of whose calls has a duration has no series, and the `actions` filter narrows the calls measured to those actions.
+	// That grouping has to be the last one (in a bar chart, the `barDefinition`, not the
+	// `verticalGrouping`), and every metric in the request has to be `ActionDuration`. Grouping by `ErroredActions` or `IncompleteActions` is rejected, since
+	// those group conversations, not calls. A group or interval with no measured call has no
+	// value for an average, minimum, maximum, median or percentile, rather than zero.
+	NumericConversationFieldActionDuration NumericConversationField = "ActionDuration"
 	// Selects a NUMBER-validated intelligent field rather than a built-in numeric field.
 	// When used, `intelligentFieldId` must also be set to identify which field.
 	NumericConversationFieldIntelligentField NumericConversationField = "IntelligentField"
@@ -5070,6 +5086,8 @@ func NewNumericConversationFieldFromString(s string) (NumericConversationField, 
 		return NumericConversationFieldActionExecutionCount, nil
 	case "ActionErrorCount":
 		return NumericConversationFieldActionErrorCount, nil
+	case "ActionDuration":
+		return NumericConversationFieldActionDuration, nil
 	case "IntelligentField":
 		return NumericConversationFieldIntelligentField, nil
 	}

@@ -311,3 +311,110 @@ func (r *RawClient) Delete(
 		Body:       nil,
 	}, nil
 }
+
+func (r *RawClient) GetVersionedSettings(
+	ctx context.Context,
+	// The ID of the organization.
+	organizationReferenceID string,
+	// The ID of the agent.
+	agentReferenceID string,
+	request *mavenagigo.GetVersionedAgentSettingsRequest,
+	opts ...option.RequestOption,
+) (*core.Response[*mavenagigo.VersionedAgentSettings], error) {
+	options := core.NewRequestOptions(opts...)
+	baseURL := internal.ResolveBaseURL(
+		options.BaseURL,
+		r.baseURL,
+		"https://www.mavenagi-apis.com",
+	)
+	endpointURL := internal.EncodeURL(
+		baseURL+"/v1/organizations/%v/agents/%v/versioned-settings",
+		organizationReferenceID,
+		agentReferenceID,
+	)
+	queryParams, err := internal.QueryValues(request)
+	if err != nil {
+		return nil, err
+	}
+	if len(queryParams) > 0 {
+		endpointURL += "?" + queryParams.Encode()
+	}
+	headers := internal.MergeHeaders(
+		r.options.ToHeader(),
+		options.ToHeader(),
+	)
+	var response *mavenagigo.VersionedAgentSettings
+	raw, err := r.caller.Call(
+		ctx,
+		&internal.CallParams{
+			URL:             endpointURL,
+			Method:          http.MethodGet,
+			Headers:         headers,
+			MaxAttempts:     options.MaxAttempts,
+			BodyProperties:  options.BodyProperties,
+			QueryParameters: options.QueryParameters,
+			Client:          options.HTTPClient,
+			Response:        &response,
+			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &core.Response[*mavenagigo.VersionedAgentSettings]{
+		StatusCode: raw.StatusCode,
+		Header:     raw.Header,
+		Body:       response,
+	}, nil
+}
+
+func (r *RawClient) PatchVersionedSettings(
+	ctx context.Context,
+	// The ID of the organization.
+	organizationReferenceID string,
+	// The ID of the agent.
+	agentReferenceID string,
+	request *mavenagigo.VersionedAgentSettingsPatchRequest,
+	opts ...option.RequestOption,
+) (*core.Response[*mavenagigo.VersionedAgentSettings], error) {
+	options := core.NewRequestOptions(opts...)
+	baseURL := internal.ResolveBaseURL(
+		options.BaseURL,
+		r.baseURL,
+		"https://www.mavenagi-apis.com",
+	)
+	endpointURL := internal.EncodeURL(
+		baseURL+"/v1/organizations/%v/agents/%v/versioned-settings",
+		organizationReferenceID,
+		agentReferenceID,
+	)
+	headers := internal.MergeHeaders(
+		r.options.ToHeader(),
+		options.ToHeader(),
+	)
+	headers.Add("Content-Type", "application/merge-patch+json")
+	var response *mavenagigo.VersionedAgentSettings
+	raw, err := r.caller.Call(
+		ctx,
+		&internal.CallParams{
+			URL:             endpointURL,
+			Method:          http.MethodPatch,
+			Headers:         headers,
+			MaxAttempts:     options.MaxAttempts,
+			BodyProperties:  options.BodyProperties,
+			QueryParameters: options.QueryParameters,
+			Client:          options.HTTPClient,
+			Request:         request,
+			Response:        &response,
+			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &core.Response[*mavenagigo.VersionedAgentSettings]{
+		StatusCode: raw.StatusCode,
+		Header:     raw.Header,
+		Body:       response,
+	}, nil
+}

@@ -128,7 +128,12 @@ func (c *Client) Delete(
 	return nil
 }
 
-// Updates an event trigger. `enabled` and `condition` are the editable fields.
+// Updates an event trigger. `enabled`, `condition`, `schedule`, `wait` and `rateLimit` are
+// the editable fields.
+//
+// While timing is not available for the agent, setting `schedule`, `wait` or `rateLimit`
+// answers 400. Clearing one with an explicit null still succeeds; a trigger whose
+// `timingActive` is false is delivered again once none of the three is left.
 //
 // `PATCH /v1/capabilities/TRIGGER/{referenceId}` with a `status` also turns a trigger on and
 // off, the same way it publishes and unpublishes any kind of capability.

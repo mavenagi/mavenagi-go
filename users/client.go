@@ -130,7 +130,7 @@ func (c *Client) DeleteAgentUser(
 //
 // When a metadata size limit is enforced for the agent, each `data` entry may be at most 8,192 bytes by default, counting the key and value together, plus one byte, in UTF-8. A larger entry returns a 400 that names the key.
 //
-// <Note>**Required permission:** `edit:agents`. A user with `executionMode` `SIMULATION` also needs `create:simulations`.</Note>
+// <Note>**Required permission:** `ask:agent`. A user with `executionMode` `SIMULATION` also needs `create:simulations`.</Note>
 func (c *Client) CreateOrUpdate(
 	ctx context.Context,
 	request *mavenagigo.AppUserRequest,

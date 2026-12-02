@@ -1607,19 +1607,21 @@ var (
 	knowledgeBaseResponseFieldPrecondition            = big.NewInt(1 << 1)
 	knowledgeBaseResponseFieldCreatedAt               = big.NewInt(1 << 2)
 	knowledgeBaseResponseFieldUpdatedAt               = big.NewInt(1 << 3)
-	knowledgeBaseResponseFieldKnowledgeBaseID         = big.NewInt(1 << 4)
-	knowledgeBaseResponseFieldActiveVersionID         = big.NewInt(1 << 5)
-	knowledgeBaseResponseFieldMostRecentVersionStatus = big.NewInt(1 << 6)
-	knowledgeBaseResponseFieldType                    = big.NewInt(1 << 7)
-	knowledgeBaseResponseFieldMetadata                = big.NewInt(1 << 8)
-	knowledgeBaseResponseFieldTags                    = big.NewInt(1 << 9)
-	knowledgeBaseResponseFieldLlmInclusionStatus      = big.NewInt(1 << 10)
-	knowledgeBaseResponseFieldRefreshFrequency        = big.NewInt(1 << 11)
-	knowledgeBaseResponseFieldSegmentID               = big.NewInt(1 << 12)
-	knowledgeBaseResponseFieldSegmentIDs              = big.NewInt(1 << 13)
-	knowledgeBaseResponseFieldURL                     = big.NewInt(1 << 14)
-	knowledgeBaseResponseFieldIndexingState           = big.NewInt(1 << 15)
-	knowledgeBaseResponseFieldProgress                = big.NewInt(1 << 16)
+	knowledgeBaseResponseFieldCreatedBy               = big.NewInt(1 << 4)
+	knowledgeBaseResponseFieldUpdatedBy               = big.NewInt(1 << 5)
+	knowledgeBaseResponseFieldKnowledgeBaseID         = big.NewInt(1 << 6)
+	knowledgeBaseResponseFieldActiveVersionID         = big.NewInt(1 << 7)
+	knowledgeBaseResponseFieldMostRecentVersionStatus = big.NewInt(1 << 8)
+	knowledgeBaseResponseFieldType                    = big.NewInt(1 << 9)
+	knowledgeBaseResponseFieldMetadata                = big.NewInt(1 << 10)
+	knowledgeBaseResponseFieldTags                    = big.NewInt(1 << 11)
+	knowledgeBaseResponseFieldLlmInclusionStatus      = big.NewInt(1 << 12)
+	knowledgeBaseResponseFieldRefreshFrequency        = big.NewInt(1 << 13)
+	knowledgeBaseResponseFieldSegmentID               = big.NewInt(1 << 14)
+	knowledgeBaseResponseFieldSegmentIDs              = big.NewInt(1 << 15)
+	knowledgeBaseResponseFieldURL                     = big.NewInt(1 << 16)
+	knowledgeBaseResponseFieldIndexingState           = big.NewInt(1 << 17)
+	knowledgeBaseResponseFieldProgress                = big.NewInt(1 << 18)
 )
 
 type KnowledgeBaseResponse struct {
@@ -1633,6 +1635,10 @@ type KnowledgeBaseResponse struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// The date and time when the knowledge base was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who created the knowledge base. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the knowledge base, as `updatedAt` dates it, including Maven's own changes such as publishing a new version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this knowledge base
 	KnowledgeBaseID *EntityID `json:"knowledgeBaseId" url:"knowledgeBaseId"`
 	// ID of the knowledge base version that is currently active. Documents can be fetched using this version ID.
@@ -1702,6 +1708,20 @@ func (k *KnowledgeBaseResponse) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return k.UpdatedAt
+}
+
+func (k *KnowledgeBaseResponse) GetCreatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.CreatedBy
+}
+
+func (k *KnowledgeBaseResponse) GetUpdatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.UpdatedBy
 }
 
 func (k *KnowledgeBaseResponse) GetKnowledgeBaseID() *EntityID {
@@ -1832,6 +1852,20 @@ func (k *KnowledgeBaseResponse) SetCreatedAt(createdAt time.Time) {
 func (k *KnowledgeBaseResponse) SetUpdatedAt(updatedAt time.Time) {
 	k.UpdatedAt = updatedAt
 	k.require(knowledgeBaseResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBaseResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	k.CreatedBy = createdBy
+	k.require(knowledgeBaseResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBaseResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	k.UpdatedBy = updatedBy
+	k.require(knowledgeBaseResponseFieldUpdatedBy)
 }
 
 // SetKnowledgeBaseID sets the KnowledgeBaseID field and marks it as non-optional;
@@ -2123,6 +2157,8 @@ func (k *KnowledgeBaseSearchRequest) String() string {
 
 // API knowledge bases are managed by a Maven App.
 // All other knowledge base types are deprecated and can not be created.
+// `createOrUpdateKnowledgeBase` always creates an `API` knowledge base, and its request
+// takes no type.
 type KnowledgeBaseType string
 
 const (
@@ -2165,9 +2201,11 @@ var (
 	knowledgeBaseVersionFieldErrorMessage     = big.NewInt(1 << 4)
 	knowledgeBaseVersionFieldCreatedAt        = big.NewInt(1 << 5)
 	knowledgeBaseVersionFieldUpdatedAt        = big.NewInt(1 << 6)
-	knowledgeBaseVersionFieldIndexingState    = big.NewInt(1 << 7)
-	knowledgeBaseVersionFieldProgress         = big.NewInt(1 << 8)
-	knowledgeBaseVersionFieldDocumentDeltas   = big.NewInt(1 << 9)
+	knowledgeBaseVersionFieldCreatedBy        = big.NewInt(1 << 7)
+	knowledgeBaseVersionFieldUpdatedBy        = big.NewInt(1 << 8)
+	knowledgeBaseVersionFieldIndexingState    = big.NewInt(1 << 9)
+	knowledgeBaseVersionFieldProgress         = big.NewInt(1 << 10)
+	knowledgeBaseVersionFieldDocumentDeltas   = big.NewInt(1 << 11)
 )
 
 type KnowledgeBaseVersion struct {
@@ -2185,6 +2223,10 @@ type KnowledgeBaseVersion struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// The date and time the knowledge base version was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who started the knowledge base version. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the knowledge base version, as `updatedAt` dates it, including Maven's own changes such as marking it superseded by a newer version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The indexing status of the knowledge base version.
 	IndexingState *KnowledgeBaseIndexingProgressState `json:"indexingState,omitempty" url:"indexingState,omitempty"`
 	// Refresh progress most recently reported by the app that owns this knowledge base.
@@ -2248,6 +2290,20 @@ func (k *KnowledgeBaseVersion) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return k.UpdatedAt
+}
+
+func (k *KnowledgeBaseVersion) GetCreatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.CreatedBy
+}
+
+func (k *KnowledgeBaseVersion) GetUpdatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.UpdatedBy
 }
 
 func (k *KnowledgeBaseVersion) GetIndexingState() *KnowledgeBaseIndexingProgressState {
@@ -2329,6 +2385,20 @@ func (k *KnowledgeBaseVersion) SetCreatedAt(createdAt time.Time) {
 func (k *KnowledgeBaseVersion) SetUpdatedAt(updatedAt time.Time) {
 	k.UpdatedAt = updatedAt
 	k.require(knowledgeBaseVersionFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBaseVersion) SetCreatedBy(createdBy *ChangeAuthor) {
+	k.CreatedBy = createdBy
+	k.require(knowledgeBaseVersionFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBaseVersion) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	k.UpdatedBy = updatedBy
+	k.require(knowledgeBaseVersionFieldUpdatedBy)
 }
 
 // SetIndexingState sets the IndexingState field and marks it as non-optional;
@@ -3827,11 +3897,13 @@ var (
 	knowledgeDocumentResponseFieldKnowledgeBaseLlmInclusionStatus = big.NewInt(1 << 8)
 	knowledgeDocumentResponseFieldCreatedAt                       = big.NewInt(1 << 9)
 	knowledgeDocumentResponseFieldUpdatedAt                       = big.NewInt(1 << 10)
-	knowledgeDocumentResponseFieldRelevantEntities                = big.NewInt(1 << 11)
-	knowledgeDocumentResponseFieldProcessingStatus                = big.NewInt(1 << 12)
-	knowledgeDocumentResponseFieldContent                         = big.NewInt(1 << 13)
-	knowledgeDocumentResponseFieldAsset                           = big.NewInt(1 << 14)
-	knowledgeDocumentResponseFieldMetadata                        = big.NewInt(1 << 15)
+	knowledgeDocumentResponseFieldCreatedBy                       = big.NewInt(1 << 11)
+	knowledgeDocumentResponseFieldUpdatedBy                       = big.NewInt(1 << 12)
+	knowledgeDocumentResponseFieldRelevantEntities                = big.NewInt(1 << 13)
+	knowledgeDocumentResponseFieldProcessingStatus                = big.NewInt(1 << 14)
+	knowledgeDocumentResponseFieldContent                         = big.NewInt(1 << 15)
+	knowledgeDocumentResponseFieldAsset                           = big.NewInt(1 << 16)
+	knowledgeDocumentResponseFieldMetadata                        = big.NewInt(1 << 17)
 )
 
 type KnowledgeDocumentResponse struct {
@@ -3858,6 +3930,10 @@ type KnowledgeDocumentResponse struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// The time at which this document was last modified.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who wrote this version of the document to Maven. Absent when no one was recorded. This is Maven's own record, not the source's `author`, so a document an app syncs on its own names the app.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed this version of the document in Maven, including Maven's own processing of it, such as indexing it for search. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The entities this document is narrowed to. Empty for a document that is part of the
 	// agent's general knowledge.
 	RelevantEntities []*ScopedEntity `json:"relevantEntities" url:"relevantEntities"`
@@ -3952,6 +4028,20 @@ func (k *KnowledgeDocumentResponse) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return k.UpdatedAt
+}
+
+func (k *KnowledgeDocumentResponse) GetCreatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.CreatedBy
+}
+
+func (k *KnowledgeDocumentResponse) GetUpdatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.UpdatedBy
 }
 
 func (k *KnowledgeDocumentResponse) GetRelevantEntities() []*ScopedEntity {
@@ -4075,6 +4165,20 @@ func (k *KnowledgeDocumentResponse) SetCreatedAt(createdAt time.Time) {
 func (k *KnowledgeDocumentResponse) SetUpdatedAt(updatedAt time.Time) {
 	k.UpdatedAt = updatedAt
 	k.require(knowledgeDocumentResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeDocumentResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	k.CreatedBy = createdBy
+	k.require(knowledgeDocumentResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeDocumentResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	k.UpdatedBy = updatedBy
+	k.require(knowledgeDocumentResponseFieldUpdatedBy)
 }
 
 // SetRelevantEntities sets the RelevantEntities field and marks it as non-optional;
@@ -4320,7 +4424,9 @@ var (
 	knowledgeDocumentSearchResponseFieldKnowledgeBaseLlmInclusionStatus = big.NewInt(1 << 8)
 	knowledgeDocumentSearchResponseFieldCreatedAt                       = big.NewInt(1 << 9)
 	knowledgeDocumentSearchResponseFieldUpdatedAt                       = big.NewInt(1 << 10)
-	knowledgeDocumentSearchResponseFieldRelevantEntities                = big.NewInt(1 << 11)
+	knowledgeDocumentSearchResponseFieldCreatedBy                       = big.NewInt(1 << 11)
+	knowledgeDocumentSearchResponseFieldUpdatedBy                       = big.NewInt(1 << 12)
+	knowledgeDocumentSearchResponseFieldRelevantEntities                = big.NewInt(1 << 13)
 )
 
 type KnowledgeDocumentSearchResponse struct {
@@ -4347,6 +4453,10 @@ type KnowledgeDocumentSearchResponse struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// The time at which this document was last modified.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who wrote this version of the document to Maven. Absent when no one was recorded. This is Maven's own record, not the source's `author`, so a document an app syncs on its own names the app.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed this version of the document in Maven, including Maven's own processing of it, such as indexing it for search. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The entities this document is narrowed to. Empty for a document that is part of the
 	// agent's general knowledge.
 	RelevantEntities []*ScopedEntity `json:"relevantEntities" url:"relevantEntities"`
@@ -4433,6 +4543,20 @@ func (k *KnowledgeDocumentSearchResponse) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return k.UpdatedAt
+}
+
+func (k *KnowledgeDocumentSearchResponse) GetCreatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.CreatedBy
+}
+
+func (k *KnowledgeDocumentSearchResponse) GetUpdatedBy() *ChangeAuthor {
+	if k == nil {
+		return nil
+	}
+	return k.UpdatedBy
 }
 
 func (k *KnowledgeDocumentSearchResponse) GetRelevantEntities() []*ScopedEntity {
@@ -4528,6 +4652,20 @@ func (k *KnowledgeDocumentSearchResponse) SetCreatedAt(createdAt time.Time) {
 func (k *KnowledgeDocumentSearchResponse) SetUpdatedAt(updatedAt time.Time) {
 	k.UpdatedAt = updatedAt
 	k.require(knowledgeDocumentSearchResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeDocumentSearchResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	k.CreatedBy = createdBy
+	k.require(knowledgeDocumentSearchResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeDocumentSearchResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	k.UpdatedBy = updatedBy
+	k.require(knowledgeDocumentSearchResponseFieldUpdatedBy)
 }
 
 // SetRelevantEntities sets the RelevantEntities field and marks it as non-optional;

@@ -272,7 +272,7 @@ var (
 )
 
 type AgentUserGroupBy struct {
-	// Limits the number of groups returned (defaults to 100 if omitted).
+	// Limits the number of groups returned. Must be between 1 and 10,000; defaults to 100 if omitted.
 	Limit *int `json:"limit,omitempty" url:"limit,omitempty"`
 	// Field used for data grouping.
 	Field AgentUserField `json:"field" url:"field"`
@@ -738,8 +738,11 @@ type AgentUserTableRequest struct {
 	// Defines the time interval for grouping data. If specified, data is grouped accordingly based on the time they were created.
 	//
 	//	Example: If set to "DAY," data will be aggregated by day.
+	//
+	// `HOUR` is not supported here, because the agent user filter has no date range.
 	TimeGrouping *TimeInterval `json:"timeGrouping,omitempty" url:"timeGrouping,omitempty"`
 	// Specifies the fields by which data should be grouped. Each unique combination forms a row.
+	// At most 3 fields.
 	// If multiple fields are provided, the result is grouped by their unique value combinations.
 	// If omitted or empty, all data is aggregated into a single row.
 	// `CreatedAt` and `UpdatedAt` are rejected here; group by time with `timeGrouping`.
@@ -1481,6 +1484,10 @@ var (
 
 type ConversationAnalyticsRequest struct {
 	// Optional filter applied to refine the conversation data before processing.
+	//
+	// The filter's defaults apply even when it is omitted: simulations and conversations that
+	// aren't eligible for billing are left out. To count every conversation, set
+	// `simulationFilter` to `ALL` and list every billing status in `billable`.
 	ConversationFilter *ConversationFilter `json:"conversationFilter,omitempty" url:"conversationFilter,omitempty"`
 	// IANA timezone identifier (e.g., "America/Los_Angeles").
 	// When provided, time-based groupings (e.g., DAY) and date filters are evaluated in this timezone;
@@ -1680,6 +1687,10 @@ var (
 
 type ConversationBarChartRequest struct {
 	// Optional filter applied to refine the conversation data before processing.
+	//
+	// The filter's defaults apply even when it is omitted: simulations and conversations that
+	// aren't eligible for billing are left out. To count every conversation, set
+	// `simulationFilter` to `ALL` and list every billing status in `billable`.
 	ConversationFilter *ConversationFilter `json:"conversationFilter,omitempty" url:"conversationFilter,omitempty"`
 	// IANA timezone identifier (e.g., "America/Los_Angeles").
 	// When provided, time-based groupings (e.g., DAY) and date filters are evaluated in this timezone;
@@ -2252,6 +2263,10 @@ var (
 
 type ConversationDateHistogramRequest struct {
 	// Optional filter applied to refine the conversation data before processing.
+	//
+	// The filter's defaults apply even when it is omitted: simulations and conversations that
+	// aren't eligible for billing are left out. To count every conversation, set
+	// `simulationFilter` to `ALL` and list every billing status in `billable`.
 	ConversationFilter *ConversationFilter `json:"conversationFilter,omitempty" url:"conversationFilter,omitempty"`
 	// IANA timezone identifier (e.g., "America/Los_Angeles").
 	// When provided, time-based groupings (e.g., DAY) and date filters are evaluated in this timezone;
@@ -2512,7 +2527,7 @@ var (
 )
 
 type ConversationGroupBy struct {
-	// Limits the number of groups returned (defaults to 100 if omitted).
+	// Limits the number of groups returned. Must be between 1 and 10,000; defaults to 100 if omitted.
 	Limit *int `json:"limit,omitempty" url:"limit,omitempty"`
 	// Field used for data grouping.
 	Field ConversationField `json:"field" url:"field"`
@@ -3422,6 +3437,10 @@ var (
 
 type ConversationPieChartRequest struct {
 	// Optional filter applied to refine the conversation data before processing.
+	//
+	// The filter's defaults apply even when it is omitted: simulations and conversations that
+	// aren't eligible for billing are left out. To count every conversation, set
+	// `simulationFilter` to `ALL` and list every billing status in `billable`.
 	ConversationFilter *ConversationFilter `json:"conversationFilter,omitempty" url:"conversationFilter,omitempty"`
 	// IANA timezone identifier (e.g., "America/Los_Angeles").
 	// When provided, time-based groupings (e.g., DAY) and date filters are evaluated in this timezone;
@@ -3896,6 +3915,10 @@ var (
 
 type ConversationTableRequest struct {
 	// Optional filter applied to refine the conversation data before processing.
+	//
+	// The filter's defaults apply even when it is omitted: simulations and conversations that
+	// aren't eligible for billing are left out. To count every conversation, set
+	// `simulationFilter` to `ALL` and list every billing status in `billable`.
 	ConversationFilter *ConversationFilter `json:"conversationFilter,omitempty" url:"conversationFilter,omitempty"`
 	// IANA timezone identifier (e.g., "America/Los_Angeles").
 	// When provided, time-based groupings (e.g., DAY) and date filters are evaluated in this timezone;
@@ -3904,8 +3927,14 @@ type ConversationTableRequest struct {
 	// Defines the time interval for grouping data. If specified, data is grouped accordingly  based on the time they were created. Example: If set to "DAY," data will be aggregated by day.
 	TimeGrouping *TimeInterval `json:"timeGrouping,omitempty" url:"timeGrouping,omitempty"`
 	// Specifies the fields by which data should be grouped. Each unique combination forms a row.
+	// At most 3 fields.
 	// If multiple fields are provided, the result is grouped by their unique value combinations.
-	// If empty, all data is aggregated into a single row. |
+	// If empty, all data is aggregated into a single row.
+	// A conversation with no value for a grouped field is left out of every row. The one
+	// exception is `Variant`, which counts conversations without one under `BEFORE_VERSIONING`.
+	// With several groupings, a conversation must have a value for every grouped field to be
+	// counted, so grouping by fields that are often empty, such as `QualityReason`, can return
+	// few or no rows. Group by fewer fields, or filter, to count those conversations.
 	// Note: The field `CreatedAt` should not be used here, all time-based grouping should be done using the `timeGrouping` field.
 	FieldGroupings []*ConversationGroupBy `json:"fieldGroupings" url:"fieldGroupings"`
 	// Specifies the metrics to be displayed as columns. Column headers act as keys, with computed metric values as their mapped values. There needs to be at least one column definition in the table request.
@@ -4997,7 +5026,7 @@ var (
 )
 
 type EventGroupBy struct {
-	// Limits the number of groups returned (defaults to 100 if omitted).
+	// Limits the number of groups returned. Must be between 1 and 10,000; defaults to 100 if omitted.
 	Limit *int `json:"limit,omitempty" url:"limit,omitempty"`
 	// Field used for data grouping.
 	Field EventField `json:"field" url:"field"`
@@ -5571,6 +5600,7 @@ type EventTableRequest struct {
 	//	Example: If set to "DAY," data will be aggregated by day.
 	TimeGrouping *TimeInterval `json:"timeGrouping,omitempty" url:"timeGrouping,omitempty"`
 	// Specifies the fields by which data should be grouped. Each unique combination forms a row.
+	// At most 3 fields.
 	// If multiple fields are provided, the result is grouped by their unique value combinations.
 	// If empty, all data is aggregated into a single row.
 	// Note: The field CreatedAt should not be used here, all the time-based grouping should be done using the timeGrouping field.
@@ -6092,7 +6122,7 @@ var (
 )
 
 type GroupByBase struct {
-	// Limits the number of groups returned (defaults to 100 if omitted).
+	// Limits the number of groups returned. Must be between 1 and 10,000; defaults to 100 if omitted.
 	Limit *int `json:"limit,omitempty" url:"limit,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -6871,6 +6901,15 @@ func (t *TimeDataPoint) String() string {
 	return fmt.Sprintf("%#v", t)
 }
 
+// Time interval for grouping data. Fine intervals cap how long a time range they can cover;
+// a longer range returns a 400 error.
+// - `HOUR`: needs a `createdAfter` date in the filter and covers at most 180 days.
+// - `DAY`: covers at most 1,830 days (about 5 years).
+// - `WEEK`: covers at most 3,660 days (about 10 years).
+// - `MONTH` and `YEAR`: no limit.
+// The range runs from the filter's `createdAfter` to its `createdBefore`, or to now when
+// `createdBefore` is omitted. `DAY` and `WEEK` are only checked when the filter sets
+// `createdAfter`.
 type TimeInterval string
 
 const (

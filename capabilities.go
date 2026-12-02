@@ -1128,6 +1128,9 @@ const (
 	CapabilityExecutionCompletionReasonAppRetryable CapabilityExecutionCompletionReason = "APP_RETRYABLE"
 	// The app reported a failure and did not ask for it to be run again.
 	CapabilityExecutionCompletionReasonAppRejected CapabilityExecutionCompletionReason = "APP_REJECTED"
+	// Not sent, on purpose: the trigger's `rateLimit` was reached, or a scheduled fire came due
+	// while the previous fire was still being delivered. Never retried. In development.
+	CapabilityExecutionCompletionReasonSuppressed CapabilityExecutionCompletionReason = "SUPPRESSED"
 )
 
 func NewCapabilityExecutionCompletionReasonFromString(s string) (CapabilityExecutionCompletionReason, error) {
@@ -1152,6 +1155,8 @@ func NewCapabilityExecutionCompletionReasonFromString(s string) (CapabilityExecu
 		return CapabilityExecutionCompletionReasonAppRetryable, nil
 	case "APP_REJECTED":
 		return CapabilityExecutionCompletionReasonAppRejected, nil
+	case "SUPPRESSED":
+		return CapabilityExecutionCompletionReasonSuppressed, nil
 	}
 	var t CapabilityExecutionCompletionReason
 	return "", fmt.Errorf("%s is not a valid %T", s, t)
@@ -2069,8 +2074,10 @@ var (
 	capabilitySummaryFieldCreatedAt      = big.NewInt(1 << 2)
 	capabilitySummaryFieldUpdatedAt      = big.NewInt(1 << 3)
 	capabilitySummaryFieldStatus         = big.NewInt(1 << 4)
-	capabilitySummaryFieldCapabilityID   = big.NewInt(1 << 5)
-	capabilitySummaryFieldCapabilityType = big.NewInt(1 << 6)
+	capabilitySummaryFieldCreatedBy      = big.NewInt(1 << 5)
+	capabilitySummaryFieldUpdatedBy      = big.NewInt(1 << 6)
+	capabilitySummaryFieldCapabilityID   = big.NewInt(1 << 7)
+	capabilitySummaryFieldCapabilityType = big.NewInt(1 << 8)
 )
 
 type CapabilitySummary struct {
@@ -2086,6 +2093,10 @@ type CapabilitySummary struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this capability.
 	CapabilityID *EntityID `json:"capabilityId" url:"capabilityId"`
 	// Which kind of capability this is, and the path segment that addresses it.
@@ -2131,6 +2142,20 @@ func (c *CapabilitySummary) GetStatus() CapabilityStatus {
 		return ""
 	}
 	return c.Status
+}
+
+func (c *CapabilitySummary) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *CapabilitySummary) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *CapabilitySummary) GetCapabilityID() *EntityID {
@@ -2191,6 +2216,20 @@ func (c *CapabilitySummary) SetUpdatedAt(updatedAt time.Time) {
 func (c *CapabilitySummary) SetStatus(status CapabilityStatus) {
 	c.Status = status
 	c.require(capabilitySummaryFieldStatus)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilitySummary) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(capabilitySummaryFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilitySummary) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(capabilitySummaryFieldUpdatedBy)
 }
 
 // SetCapabilityID sets the CapabilityID field and marks it as non-optional;

@@ -186,3 +186,47 @@ func TestAgentsDeleteWithWireMock(
 	require.NoError(t, invocationErr, "Client method call should succeed")
 	VerifyRequestCount(t, "DELETE", "/v1/organizations/organizationReferenceId/agents/agentReferenceId", nil, 1)
 }
+
+func TestAgentsGetVersionedSettingsWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.GetVersionedAgentSettingsRequest{}
+	_, invocationErr := client.Agents.GetVersionedSettings(
+		context.TODO(),
+		"organizationReferenceId",
+		"agentReferenceId",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "GET", "/v1/organizations/organizationReferenceId/agents/agentReferenceId/versioned-settings", nil, 1)
+}
+
+func TestAgentsPatchVersionedSettingsWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.VersionedAgentSettingsPatchRequest{}
+	_, invocationErr := client.Agents.PatchVersionedSettings(
+		context.TODO(),
+		"organizationReferenceId",
+		"agentReferenceId",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "PATCH", "/v1/organizations/organizationReferenceId/agents/agentReferenceId/versioned-settings", nil, 1)
+}

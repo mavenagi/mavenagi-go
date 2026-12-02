@@ -11,17 +11,54 @@ import (
 )
 
 var (
+	getVersionedAgentSettingsRequestFieldVariantReferenceID = big.NewInt(1 << 0)
+	getVersionedAgentSettingsRequestFieldVariantAppID       = big.NewInt(1 << 1)
+)
+
+type GetVersionedAgentSettingsRequest struct {
+	// The agent variant to read the settings through, by reference ID.
+	VariantReferenceID *string `json:"-" url:"variantReferenceId,omitempty"`
+	// The App ID of the agent variant reference. If not provided, the ID of the calling app will be used.
+	VariantAppID *string `json:"-" url:"variantAppId,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+}
+
+func (g *GetVersionedAgentSettingsRequest) require(field *big.Int) {
+	if g.explicitFields == nil {
+		g.explicitFields = big.NewInt(0)
+	}
+	g.explicitFields.Or(g.explicitFields, field)
+}
+
+// SetVariantReferenceID sets the VariantReferenceID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (g *GetVersionedAgentSettingsRequest) SetVariantReferenceID(variantReferenceID *string) {
+	g.VariantReferenceID = variantReferenceID
+	g.require(getVersionedAgentSettingsRequestFieldVariantReferenceID)
+}
+
+// SetVariantAppID sets the VariantAppID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (g *GetVersionedAgentSettingsRequest) SetVariantAppID(variantAppID *string) {
+	g.VariantAppID = variantAppID
+	g.require(getVersionedAgentSettingsRequestFieldVariantAppID)
+}
+
+var (
 	agentPatchRequestFieldName                                     = big.NewInt(1 << 0)
 	agentPatchRequestFieldEnvironment                              = big.NewInt(1 << 1)
 	agentPatchRequestFieldDefaultTimezone                          = big.NewInt(1 << 2)
 	agentPatchRequestFieldEnabledPiiCategories                     = big.NewInt(1 << 3)
-	agentPatchRequestFieldSystemFallbackMessage                    = big.NewInt(1 << 4)
-	agentPatchRequestFieldPersona                                  = big.NewInt(1 << 5)
-	agentPatchRequestFieldAdditionalPromptText                     = big.NewInt(1 << 6)
-	agentPatchRequestFieldCategoryGenerationPromptText             = big.NewInt(1 << 7)
-	agentPatchRequestFieldCategoryIntelligentFieldID               = big.NewInt(1 << 8)
-	agentPatchRequestFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 9)
-	agentPatchRequestFieldRejectQuestionsWithoutKnowledge          = big.NewInt(1 << 10)
+	agentPatchRequestFieldMigrations                               = big.NewInt(1 << 4)
+	agentPatchRequestFieldSystemFallbackMessage                    = big.NewInt(1 << 5)
+	agentPatchRequestFieldPersona                                  = big.NewInt(1 << 6)
+	agentPatchRequestFieldAdditionalPromptText                     = big.NewInt(1 << 7)
+	agentPatchRequestFieldCategoryGenerationPromptText             = big.NewInt(1 << 8)
+	agentPatchRequestFieldCategoryIntelligentFieldID               = big.NewInt(1 << 9)
+	agentPatchRequestFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 10)
+	agentPatchRequestFieldRejectQuestionsWithoutKnowledge          = big.NewInt(1 << 11)
 )
 
 type AgentPatchRequest struct {
@@ -31,11 +68,14 @@ type AgentPatchRequest struct {
 	Environment *AgentEnvironment `json:"environment,omitempty" url:"-"`
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
 	DefaultTimezone *string `json:"defaultTimezone,omitempty" url:"-"`
-	// The PII categories that are enabled for the agent.
+	// The PII categories that are enabled for the agent. The set replaces the agent's
+	// current categories: to add one, read the agent and send its current set plus the new one.
 	EnabledPiiCategories []PiiCategory `json:"enabledPiiCategories,omitempty" url:"-"`
+	// Changes to where the agent stands in Maven's platform migrations. See `Agent.migrations`.
+	Migrations *AgentMigrationsPatch `json:"migrations,omitempty" url:"-"`
 	// The system fallback message.
 	//
-	// Rejected with reason `VARIANT_REQUIRED` while `SYSTEM_FALLBACK_MESSAGE` is in `getVersionedEntityTypes`; set it through `patchVersionedSettings`.
+	// Rejected with reason `VARIANT_REQUIRED` while `SYSTEM_FALLBACK_MESSAGE` is in the agent's `migrations.versionedEntityTypes`; set it in an agent variant through `patchVersionedSettings`.
 	SystemFallbackMessage *string `json:"systemFallbackMessage,omitempty" url:"-"`
 	// Deprecated. Superseded by charters, which determine agent behavior per round. Has no effect for agents using charters.
 	Persona *LlmPersona `json:"persona,omitempty" url:"-"`
@@ -55,7 +95,7 @@ type AgentPatchRequest struct {
 	//
 	// A message flagged as a prompt attack always gets the default reply, even when it was also flagged for harmful content. So does every blocked message while this is not set.
 	//
-	// Rejected with reason `VARIANT_REQUIRED` while `CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT` is in `getVersionedEntityTypes`; set it through `patchVersionedSettings`.
+	// Rejected with reason `VARIANT_REQUIRED` while `CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT` is in the agent's `migrations.versionedEntityTypes`; set it in an agent variant through `patchVersionedSettings`.
 	ContentSafetyViolationResponsePromptText *string `json:"contentSafetyViolationResponsePromptText,omitempty" url:"-"`
 	// Deprecated. Superseded by charters, which determine agent behavior per round. Has no effect for agents using charters.
 	//
@@ -99,6 +139,13 @@ func (a *AgentPatchRequest) SetDefaultTimezone(defaultTimezone *string) {
 func (a *AgentPatchRequest) SetEnabledPiiCategories(enabledPiiCategories []PiiCategory) {
 	a.EnabledPiiCategories = enabledPiiCategories
 	a.require(agentPatchRequestFieldEnabledPiiCategories)
+}
+
+// SetMigrations sets the Migrations field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentPatchRequest) SetMigrations(migrations *AgentMigrationsPatch) {
+	a.Migrations = migrations
+	a.require(agentPatchRequestFieldMigrations)
 }
 
 // SetSystemFallbackMessage sets the SystemFallbackMessage field and marks it as non-optional;
@@ -151,15 +198,67 @@ func (a *AgentPatchRequest) SetRejectQuestionsWithoutKnowledge(rejectQuestionsWi
 }
 
 var (
+	versionedAgentSettingsPatchRequestFieldVariantID                                = big.NewInt(1 << 0)
+	versionedAgentSettingsPatchRequestFieldSystemFallbackMessage                    = big.NewInt(1 << 1)
+	versionedAgentSettingsPatchRequestFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 2)
+)
+
+type VersionedAgentSettingsPatchRequest struct {
+	// The agent variant to stage the settings in.
+	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"-"`
+	// Text shown to end users when the system encounters an error while generating a bot response message.
+	SystemFallbackMessage *string `json:"systemFallbackMessage,omitempty" url:"-"`
+	// Instructions to an LLM that writes the reply when the user's message is blocked for harmful content (hate, self-harm, sexual or violence). The LLM sees only these instructions and the blocked message, not the agent's charters, knowledge or earlier messages. To send fixed wording, say so in the instructions, for example `Always reply with exactly: "…"`.
+	//
+	// A message flagged as a prompt attack always gets the default reply, even when it was also flagged for harmful content. So does every blocked message while this is not set.
+	ContentSafetyViolationResponsePromptText *string `json:"contentSafetyViolationResponsePromptText,omitempty" url:"-"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+}
+
+func (v *VersionedAgentSettingsPatchRequest) require(field *big.Int) {
+	if v.explicitFields == nil {
+		v.explicitFields = big.NewInt(0)
+	}
+	v.explicitFields.Or(v.explicitFields, field)
+}
+
+// SetVariantID sets the VariantID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VersionedAgentSettingsPatchRequest) SetVariantID(variantID *EntityIDWithoutAgent) {
+	v.VariantID = variantID
+	v.require(versionedAgentSettingsPatchRequestFieldVariantID)
+}
+
+// SetSystemFallbackMessage sets the SystemFallbackMessage field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VersionedAgentSettingsPatchRequest) SetSystemFallbackMessage(systemFallbackMessage *string) {
+	v.SystemFallbackMessage = systemFallbackMessage
+	v.require(versionedAgentSettingsPatchRequestFieldSystemFallbackMessage)
+}
+
+// SetContentSafetyViolationResponsePromptText sets the ContentSafetyViolationResponsePromptText field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VersionedAgentSettingsPatchRequest) SetContentSafetyViolationResponsePromptText(contentSafetyViolationResponsePromptText *string) {
+	v.ContentSafetyViolationResponsePromptText = contentSafetyViolationResponsePromptText
+	v.require(versionedAgentSettingsPatchRequestFieldContentSafetyViolationResponsePromptText)
+}
+
+var (
 	agentFieldAgentID                    = big.NewInt(1 << 0)
 	agentFieldName                       = big.NewInt(1 << 1)
 	agentFieldCreatedAt                  = big.NewInt(1 << 2)
-	agentFieldEnvironment                = big.NewInt(1 << 3)
-	agentFieldDefaultTimezone            = big.NewInt(1 << 4)
-	agentFieldEnabledPiiCategories       = big.NewInt(1 << 5)
-	agentFieldSystemFallbackMessage      = big.NewInt(1 << 6)
-	agentFieldPrompting                  = big.NewInt(1 << 7)
-	agentFieldCategoryIntelligentFieldID = big.NewInt(1 << 8)
+	agentFieldUpdatedAt                  = big.NewInt(1 << 3)
+	agentFieldCreatedBy                  = big.NewInt(1 << 4)
+	agentFieldUpdatedBy                  = big.NewInt(1 << 5)
+	agentFieldEnvironment                = big.NewInt(1 << 6)
+	agentFieldDefaultTimezone            = big.NewInt(1 << 7)
+	agentFieldEnabledPiiCategories       = big.NewInt(1 << 8)
+	agentFieldMigrations                 = big.NewInt(1 << 9)
+	agentFieldSystemFallbackMessage      = big.NewInt(1 << 10)
+	agentFieldPrompting                  = big.NewInt(1 << 11)
+	agentFieldCategoryIntelligentFieldID = big.NewInt(1 << 12)
 )
 
 type Agent struct {
@@ -169,6 +268,12 @@ type Agent struct {
 	Name string `json:"name" url:"name"`
 	// When the agent was created.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// When the agent was last changed, through `patch`, `updateCharterMode`, or a `patchVersionedSettings` write of a setting that isn't versioned on the agent. Staging or publishing a setting versioned on the agent (see `migrations.versionedEntityTypes`) doesn't move it, and neither does a change to the agent's charters, actions, knowledge, or other resources. Maven's own upkeep of the agent, such as recording its default app, does.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// Who created the agent. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the agent, as `updatedAt` dates it. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The environment of the agent. Default is `DEMO`.
 	Environment AgentEnvironment `json:"environment" url:"environment"`
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
@@ -183,9 +288,11 @@ type Agent struct {
 	//
 	// Shown in Agent Designer as "PII Redaction".
 	EnabledPiiCategories []PiiCategory `json:"enabledPiiCategories" url:"enabledPiiCategories"`
+	// Where the agent stands in Maven's platform migrations, one field per migration.
+	Migrations *AgentMigrations `json:"migrations" url:"migrations"`
 	// Text shown to end users when the system encounters an error while generating a bot response message.
 	//
-	// Omitted while `SYSTEM_FALLBACK_MESSAGE` is in `getVersionedEntityTypes`; read it through `getVersionedSettings`.
+	// Omitted while `SYSTEM_FALLBACK_MESSAGE` is in `migrations.versionedEntityTypes`; read it through `getVersionedSettings`, naming an agent variant.
 	SystemFallbackMessage *string `json:"systemFallbackMessage,omitempty" url:"systemFallbackMessage,omitempty"`
 	// Agent prompting settings.
 	Prompting *AgentPrompting `json:"prompting" url:"prompting"`
@@ -222,6 +329,27 @@ func (a *Agent) GetCreatedAt() time.Time {
 	return a.CreatedAt
 }
 
+func (a *Agent) GetUpdatedAt() *time.Time {
+	if a == nil {
+		return nil
+	}
+	return a.UpdatedAt
+}
+
+func (a *Agent) GetCreatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.CreatedBy
+}
+
+func (a *Agent) GetUpdatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.UpdatedBy
+}
+
 func (a *Agent) GetEnvironment() AgentEnvironment {
 	if a == nil {
 		return ""
@@ -241,6 +369,13 @@ func (a *Agent) GetEnabledPiiCategories() []PiiCategory {
 		return nil
 	}
 	return a.EnabledPiiCategories
+}
+
+func (a *Agent) GetMigrations() *AgentMigrations {
+	if a == nil {
+		return nil
+	}
+	return a.Migrations
 }
 
 func (a *Agent) GetSystemFallbackMessage() *string {
@@ -296,6 +431,27 @@ func (a *Agent) SetCreatedAt(createdAt time.Time) {
 	a.require(agentFieldCreatedAt)
 }
 
+// SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *Agent) SetUpdatedAt(updatedAt *time.Time) {
+	a.UpdatedAt = updatedAt
+	a.require(agentFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *Agent) SetCreatedBy(createdBy *ChangeAuthor) {
+	a.CreatedBy = createdBy
+	a.require(agentFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *Agent) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	a.UpdatedBy = updatedBy
+	a.require(agentFieldUpdatedBy)
+}
+
 // SetEnvironment sets the Environment field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (a *Agent) SetEnvironment(environment AgentEnvironment) {
@@ -315,6 +471,13 @@ func (a *Agent) SetDefaultTimezone(defaultTimezone string) {
 func (a *Agent) SetEnabledPiiCategories(enabledPiiCategories []PiiCategory) {
 	a.EnabledPiiCategories = enabledPiiCategories
 	a.require(agentFieldEnabledPiiCategories)
+}
+
+// SetMigrations sets the Migrations field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *Agent) SetMigrations(migrations *AgentMigrations) {
+	a.Migrations = migrations
+	a.require(agentFieldMigrations)
 }
 
 // SetSystemFallbackMessage sets the SystemFallbackMessage field and marks it as non-optional;
@@ -343,6 +506,7 @@ func (a *Agent) UnmarshalJSON(data []byte) error {
 	var unmarshaler = struct {
 		embed
 		CreatedAt *internal.DateTime `json:"createdAt"`
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
 	}{
 		embed: embed(*a),
 	}
@@ -351,6 +515,7 @@ func (a *Agent) UnmarshalJSON(data []byte) error {
 	}
 	*a = Agent(unmarshaler.embed)
 	a.CreatedAt = unmarshaler.CreatedAt.Time()
+	a.UpdatedAt = unmarshaler.UpdatedAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *a)
 	if err != nil {
 		return err
@@ -365,9 +530,11 @@ func (a *Agent) MarshalJSON() ([]byte, error) {
 	var marshaler = struct {
 		embed
 		CreatedAt *internal.DateTime `json:"createdAt"`
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
 	}{
 		embed:     embed(*a),
 		CreatedAt: internal.NewDateTime(a.CreatedAt),
+		UpdatedAt: internal.NewOptionalDateTime(a.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
 	return json.Marshal(explicitMarshaler)
@@ -511,6 +678,189 @@ func (a *AgentFilter) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
+// Where an agent stands in Maven's platform migrations, one field per migration. Each field says whether the agent has moved to the new behavior.
+var (
+	agentMigrationsFieldCharterMode          = big.NewInt(1 << 0)
+	agentMigrationsFieldVersionedEntityTypes = big.NewInt(1 << 1)
+)
+
+type AgentMigrations struct {
+	// Whether the agent's charters decide how it answers. When false, chat conversations answer from the agent's pre-charters settings (such as the agent's `prompting.persona`, `prompting.additionalPromptText` and `prompting.rejectQuestionsWithoutKnowledge`) and skip charter evaluation. Voice calls on the consult-based voice runtime evaluate charters either way, and so do simulations that set `simulationContext.evaluateWithCharters`, where that setting is enabled. Charters can be read and edited in both states.
+	//
+	// True for agents created through `agents.create`.
+	//
+	// Shown in Agent Designer as "Charters evaluation".
+	CharterMode bool `json:"charterMode" url:"charterMode"`
+	// What is versioned for the agent: the entity types (`INTELLIGENT_FIELD`, `CHARTER`) and agent settings (`AgentSettingName`) whose changes go through agent variants. Empty when the agent isn't versioned. Maven turns versioning on; it can't be changed through the API.
+	//
+	// A read or write of a listed entity type must name an agent variant, or it is rejected with reason `VARIANT_REQUIRED`, and a write is staged in that variant until it is committed. A listed setting is omitted from the agent, and `agents.patch` rejects a write to it; read and stage it through `getVersionedSettings` and `patchVersionedSettings`, naming a variant. A write to an unlisted one applies to the agent directly.
+	VersionedEntityTypes []*VersionedEntityTypeOrSetting `json:"versionedEntityTypes" url:"versionedEntityTypes"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AgentMigrations) GetCharterMode() bool {
+	if a == nil {
+		return false
+	}
+	return a.CharterMode
+}
+
+func (a *AgentMigrations) GetVersionedEntityTypes() []*VersionedEntityTypeOrSetting {
+	if a == nil {
+		return nil
+	}
+	return a.VersionedEntityTypes
+}
+
+func (a *AgentMigrations) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AgentMigrations) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetCharterMode sets the CharterMode field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentMigrations) SetCharterMode(charterMode bool) {
+	a.CharterMode = charterMode
+	a.require(agentMigrationsFieldCharterMode)
+}
+
+// SetVersionedEntityTypes sets the VersionedEntityTypes field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentMigrations) SetVersionedEntityTypes(versionedEntityTypes []*VersionedEntityTypeOrSetting) {
+	a.VersionedEntityTypes = versionedEntityTypes
+	a.require(agentMigrationsFieldVersionedEntityTypes)
+}
+
+func (a *AgentMigrations) UnmarshalJSON(data []byte) error {
+	type unmarshaler AgentMigrations
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AgentMigrations(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AgentMigrations) MarshalJSON() ([]byte, error) {
+	type embed AgentMigrations
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AgentMigrations) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
+// A change to an agent's `AgentMigrations`. An absent field is left as it is.
+var (
+	agentMigrationsPatchFieldCharterMode = big.NewInt(1 << 0)
+)
+
+type AgentMigrationsPatch struct {
+	// Whether the agent's charters decide how it answers. See `AgentMigrations.charterMode`.
+	CharterMode *bool `json:"charterMode,omitempty" url:"charterMode,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AgentMigrationsPatch) GetCharterMode() *bool {
+	if a == nil {
+		return nil
+	}
+	return a.CharterMode
+}
+
+func (a *AgentMigrationsPatch) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AgentMigrationsPatch) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetCharterMode sets the CharterMode field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentMigrationsPatch) SetCharterMode(charterMode *bool) {
+	a.CharterMode = charterMode
+	a.require(agentMigrationsPatchFieldCharterMode)
+}
+
+func (a *AgentMigrationsPatch) UnmarshalJSON(data []byte) error {
+	type unmarshaler AgentMigrationsPatch
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AgentMigrationsPatch(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AgentMigrationsPatch) MarshalJSON() ([]byte, error) {
+	type embed AgentMigrationsPatch
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AgentMigrationsPatch) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
 var (
 	agentPromptingFieldPersona                                  = big.NewInt(1 << 0)
 	agentPromptingFieldAdditionalPromptText                     = big.NewInt(1 << 1)
@@ -541,7 +891,7 @@ type AgentPrompting struct {
 	//
 	// Shown in Agent Designer as "Content Safety Violation Message".
 	//
-	// Omitted while `CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT` is in `getVersionedEntityTypes`; read it through `getVersionedSettings`.
+	// Omitted while `CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT` is in `migrations.versionedEntityTypes`; read it through `getVersionedSettings`, naming an agent variant.
 	ContentSafetyViolationResponsePromptText *string `json:"contentSafetyViolationResponsePromptText,omitempty" url:"contentSafetyViolationResponsePromptText,omitempty"`
 	// Deprecated. Superseded by charters, which determine agent behavior per round. Has no effect for agents using charters.
 	//
@@ -675,6 +1025,29 @@ func (a *AgentPrompting) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", a)
+}
+
+// An agent setting that can be versioned per agent variant.
+type AgentSettingName string
+
+const (
+	AgentSettingNameSystemFallbackMessage                    AgentSettingName = "SYSTEM_FALLBACK_MESSAGE"
+	AgentSettingNameContentSafetyViolationResponsePromptText AgentSettingName = "CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT"
+)
+
+func NewAgentSettingNameFromString(s string) (AgentSettingName, error) {
+	switch s {
+	case "SYSTEM_FALLBACK_MESSAGE":
+		return AgentSettingNameSystemFallbackMessage, nil
+	case "CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT":
+		return AgentSettingNameContentSafetyViolationResponsePromptText, nil
+	}
+	var t AgentSettingName
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (a AgentSettingName) Ptr() *AgentSettingName {
+	return &a
 }
 
 var (
@@ -1062,4 +1435,166 @@ func (c *CreateAgentRequest) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", c)
+}
+
+// An agent's settings that can be versioned per agent variant, one field per `AgentSettingName`.
+var (
+	versionedAgentSettingsFieldSystemFallbackMessage                    = big.NewInt(1 << 0)
+	versionedAgentSettingsFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 1)
+)
+
+type VersionedAgentSettings struct {
+	// Text shown to end users when the system encounters an error while generating a bot response message.
+	SystemFallbackMessage *string `json:"systemFallbackMessage,omitempty" url:"systemFallbackMessage,omitempty"`
+	// Instructions to an LLM that writes the reply when the user's message is blocked for harmful content (hate, self-harm, sexual or violence). The LLM sees only these instructions and the blocked message, not the agent's charters, knowledge or earlier messages. To send fixed wording, say so in the instructions, for example `Always reply with exactly: "…"`.
+	//
+	// A message flagged as a prompt attack always gets the default reply, even when it was also flagged for harmful content. So does every blocked message while this is not set.
+	ContentSafetyViolationResponsePromptText *string `json:"contentSafetyViolationResponsePromptText,omitempty" url:"contentSafetyViolationResponsePromptText,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (v *VersionedAgentSettings) GetSystemFallbackMessage() *string {
+	if v == nil {
+		return nil
+	}
+	return v.SystemFallbackMessage
+}
+
+func (v *VersionedAgentSettings) GetContentSafetyViolationResponsePromptText() *string {
+	if v == nil {
+		return nil
+	}
+	return v.ContentSafetyViolationResponsePromptText
+}
+
+func (v *VersionedAgentSettings) GetExtraProperties() map[string]interface{} {
+	return v.extraProperties
+}
+
+func (v *VersionedAgentSettings) require(field *big.Int) {
+	if v.explicitFields == nil {
+		v.explicitFields = big.NewInt(0)
+	}
+	v.explicitFields.Or(v.explicitFields, field)
+}
+
+// SetSystemFallbackMessage sets the SystemFallbackMessage field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VersionedAgentSettings) SetSystemFallbackMessage(systemFallbackMessage *string) {
+	v.SystemFallbackMessage = systemFallbackMessage
+	v.require(versionedAgentSettingsFieldSystemFallbackMessage)
+}
+
+// SetContentSafetyViolationResponsePromptText sets the ContentSafetyViolationResponsePromptText field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VersionedAgentSettings) SetContentSafetyViolationResponsePromptText(contentSafetyViolationResponsePromptText *string) {
+	v.ContentSafetyViolationResponsePromptText = contentSafetyViolationResponsePromptText
+	v.require(versionedAgentSettingsFieldContentSafetyViolationResponsePromptText)
+}
+
+func (v *VersionedAgentSettings) UnmarshalJSON(data []byte) error {
+	type unmarshaler VersionedAgentSettings
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*v = VersionedAgentSettings(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *v)
+	if err != nil {
+		return err
+	}
+	v.extraProperties = extraProperties
+	v.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (v *VersionedAgentSettings) MarshalJSON() ([]byte, error) {
+	type embed VersionedAgentSettings
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*v),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, v.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (v *VersionedAgentSettings) String() string {
+	if len(v.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(v.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(v); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", v)
+}
+
+// An entity type or an agent setting whose writes go through agent variants.
+type VersionedEntityTypeOrSetting struct {
+	EntityType       EntityType
+	AgentSettingName AgentSettingName
+
+	typ string
+}
+
+func (v *VersionedEntityTypeOrSetting) GetEntityType() EntityType {
+	if v == nil {
+		return ""
+	}
+	return v.EntityType
+}
+
+func (v *VersionedEntityTypeOrSetting) GetAgentSettingName() AgentSettingName {
+	if v == nil {
+		return ""
+	}
+	return v.AgentSettingName
+}
+
+func (v *VersionedEntityTypeOrSetting) UnmarshalJSON(data []byte) error {
+	var valueEntityType EntityType
+	if err := json.Unmarshal(data, &valueEntityType); err == nil {
+		v.typ = "EntityType"
+		v.EntityType = valueEntityType
+		return nil
+	}
+	var valueAgentSettingName AgentSettingName
+	if err := json.Unmarshal(data, &valueAgentSettingName); err == nil {
+		v.typ = "AgentSettingName"
+		v.AgentSettingName = valueAgentSettingName
+		return nil
+	}
+	return fmt.Errorf("%s cannot be deserialized as a %T", data, v)
+}
+
+func (v VersionedEntityTypeOrSetting) MarshalJSON() ([]byte, error) {
+	if v.typ == "EntityType" || v.EntityType != "" {
+		return json.Marshal(v.EntityType)
+	}
+	if v.typ == "AgentSettingName" || v.AgentSettingName != "" {
+		return json.Marshal(v.AgentSettingName)
+	}
+	return nil, fmt.Errorf("type %T does not include a non-empty union type", v)
+}
+
+type VersionedEntityTypeOrSettingVisitor interface {
+	VisitEntityType(EntityType) error
+	VisitAgentSettingName(AgentSettingName) error
+}
+
+func (v *VersionedEntityTypeOrSetting) Accept(visitor VersionedEntityTypeOrSettingVisitor) error {
+	if v.typ == "EntityType" || v.EntityType != "" {
+		return visitor.VisitEntityType(v.EntityType)
+	}
+	if v.typ == "AgentSettingName" || v.AgentSettingName != "" {
+		return visitor.VisitAgentSettingName(v.AgentSettingName)
+	}
+	return fmt.Errorf("type %T does not include a non-empty union type", v)
 }

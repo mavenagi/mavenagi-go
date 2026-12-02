@@ -1520,12 +1520,14 @@ var (
 	actionResponseFieldCreatedAt               = big.NewInt(1 << 8)
 	actionResponseFieldUpdatedAt               = big.NewInt(1 << 9)
 	actionResponseFieldStatus                  = big.NewInt(1 << 10)
-	actionResponseFieldActionID                = big.NewInt(1 << 11)
-	actionResponseFieldInstructions            = big.NewInt(1 << 12)
-	actionResponseFieldLlmInclusionStatus      = big.NewInt(1 << 13)
-	actionResponseFieldSegmentID               = big.NewInt(1 << 14)
-	actionResponseFieldPreconditionExplanation = big.NewInt(1 << 15)
-	actionResponseFieldDeleted                 = big.NewInt(1 << 16)
+	actionResponseFieldCreatedBy               = big.NewInt(1 << 11)
+	actionResponseFieldUpdatedBy               = big.NewInt(1 << 12)
+	actionResponseFieldActionID                = big.NewInt(1 << 13)
+	actionResponseFieldInstructions            = big.NewInt(1 << 14)
+	actionResponseFieldLlmInclusionStatus      = big.NewInt(1 << 15)
+	actionResponseFieldSegmentID               = big.NewInt(1 << 16)
+	actionResponseFieldPreconditionExplanation = big.NewInt(1 << 17)
+	actionResponseFieldDeleted                 = big.NewInt(1 << 18)
 )
 
 type ActionResponse struct {
@@ -1558,6 +1560,10 @@ type ActionResponse struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this action
 	ActionID *EntityID `json:"actionId" url:"actionId"`
 	// The instructions given to the LLM when determining whether to execute the action.
@@ -1664,6 +1670,20 @@ func (a *ActionResponse) GetStatus() CapabilityStatus {
 		return ""
 	}
 	return a.Status
+}
+
+func (a *ActionResponse) GetCreatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.CreatedBy
+}
+
+func (a *ActionResponse) GetUpdatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.UpdatedBy
 }
 
 func (a *ActionResponse) GetActionID() *EntityID {
@@ -1794,6 +1814,20 @@ func (a *ActionResponse) SetUpdatedAt(updatedAt time.Time) {
 func (a *ActionResponse) SetStatus(status CapabilityStatus) {
 	a.Status = status
 	a.require(actionResponseFieldStatus)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	a.CreatedBy = createdBy
+	a.require(actionResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	a.UpdatedBy = updatedBy
+	a.require(actionResponseFieldUpdatedBy)
 }
 
 // SetActionID sets the ActionID field and marks it as non-optional;
@@ -6487,7 +6521,9 @@ var (
 )
 
 type BotLogicKnowledgeItem struct {
+	// The knowledge documents the agent retrieved and reviewed for this response.
 	KnowledgeReviewed []*BotLogicKnowledgeDetail `json:"knowledgeReviewed" url:"knowledgeReviewed"`
+	// The knowledge documents the response text cites, whether or not they have a URL.
 	KnowledgeUtilized []*BotLogicKnowledgeDetail `json:"knowledgeUtilized" url:"knowledgeUtilized"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -7590,8 +7626,11 @@ var (
 )
 
 type BotResponseMetadata struct {
-	FollowupQuestions []string  `json:"followupQuestions" url:"followupQuestions"`
-	Sources           []*Source `json:"sources" url:"sources"`
+	FollowupQuestions []string `json:"followupQuestions" url:"followupQuestions"`
+	// The knowledge documents the answer's text cites, one per URL. A document without a URL is
+	// left out, so this is often empty. For every document the agent reviewed and used, read the
+	// `knowledge` item in the message's `logic`, which conversation `get` returns by default.
+	Sources []*Source `json:"sources" url:"sources"`
 	// The language of the message in ISO 639-1 code format
 	Language *string `json:"language,omitempty" url:"language,omitempty"`
 
@@ -7977,6 +8016,8 @@ var (
 	capabilityBaseFieldCreatedAt   = big.NewInt(1 << 2)
 	capabilityBaseFieldUpdatedAt   = big.NewInt(1 << 3)
 	capabilityBaseFieldStatus      = big.NewInt(1 << 4)
+	capabilityBaseFieldCreatedBy   = big.NewInt(1 << 5)
+	capabilityBaseFieldUpdatedBy   = big.NewInt(1 << 6)
 )
 
 type CapabilityBase struct {
@@ -7992,6 +8033,10 @@ type CapabilityBase struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -8033,6 +8078,20 @@ func (c *CapabilityBase) GetStatus() CapabilityStatus {
 		return ""
 	}
 	return c.Status
+}
+
+func (c *CapabilityBase) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *CapabilityBase) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *CapabilityBase) GetExtraProperties() map[string]interface{} {
@@ -8079,6 +8138,20 @@ func (c *CapabilityBase) SetUpdatedAt(updatedAt time.Time) {
 func (c *CapabilityBase) SetStatus(status CapabilityStatus) {
 	c.Status = status
 	c.require(capabilityBaseFieldStatus)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityBase) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(capabilityBaseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityBase) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(capabilityBaseFieldUpdatedBy)
 }
 
 func (c *CapabilityBase) UnmarshalJSON(data []byte) error {
@@ -14516,9 +14589,9 @@ const (
 	ErrorReasonVariantHasStagedEdits ErrorReason = "VARIANT_HAS_STAGED_EDITS"
 	// The entity type is versioned on this agent, so the request must name the agent variant to read or write. Pass the variant's reference ID, and its owning app where the endpoint takes one; a request that names none is rejected.
 	ErrorReasonVariantRequired ErrorReason = "VARIANT_REQUIRED"
-	// The write would change an intelligent field's `validationType` in an agent variant. A field keeps its type across variants; to use a different type, create a new field.
+	// The write would change an intelligent field's `validationType`. A field keeps its type, in every agent variant; to use a different type, create a new field.
 	ErrorReasonIntelligentFieldTypeChanged ErrorReason = "INTELLIGENT_FIELD_TYPE_CHANGED"
-	// The working set holds staged edits of an entity type or agent setting that isn't versioned for the agent now (see `agents.getVersionedEntityTypes`), left from before its versioning was turned off - note that this can only happen in case of a reverted rollout. Committing would  publish them. Discard them with `discardWorkingSetEdits`' `entityType` or `agentSetting`, then retry.
+	// The working set holds staged edits of an entity type or agent setting that isn't versioned for the agent now (see the agent's `migrations.versionedEntityTypes`), left from before Maven turned its versioning off. Committing would publish them. Contact Maven support, or discard the working set with `discardEdits`.
 	ErrorReasonWorkingSetHasUnversionedEdits ErrorReason = "WORKING_SET_HAS_UNVERSIONED_EDITS"
 )
 
@@ -19735,13 +19808,19 @@ func (i IntelligentFieldOperator) Ptr() *IntelligentFieldOperator {
 // the ID of the intelligent field (<referenceId, appId>).  Available
 // operators and the corresponding types of the RHS depends on the
 // validationType of the intelligent field.
+//
+// The field must be active and must have entityType `CONVERSATION`. A
+// precondition that names an `AGENT_USER` field is rejected, because a
+// user field has no value on a conversation.
 var (
 	intelligentFieldPreconditionFieldFieldIDWithoutAgent = big.NewInt(1 << 0)
 	intelligentFieldPreconditionFieldFieldCondition      = big.NewInt(1 << 1)
 )
 
 type IntelligentFieldPrecondition struct {
-	// The ID of the intelligent field.
+	// The ID of the intelligent field. It must be an active field with entityType `CONVERSATION`.
+	// `appId` is the app that created the field (for example `agent-designer` for a field made in
+	// Agent Designer); a field that doesn't exist under that app is rejected with a 404.
 	FieldIDWithoutAgent *EntityIDWithoutAgent `json:"fieldIdWithoutAgent" url:"fieldIdWithoutAgent"`
 	// The condition to evaluate against the field's value.
 	FieldCondition *FieldCondition `json:"fieldCondition" url:"fieldCondition"`
@@ -26157,8 +26236,8 @@ const (
 	// transcript found a handoff, or a handoff action that Maven recognizes ran successfully.
 	// The AI analysis can be wrong. Once escalation is detected, later messages do not undo
 	// it, but the earlier checks, such as `NEGATIVE_FEEDBACK`, still take precedence. Agent
-	// Assist copilot conversations are never `ESCALATED`, in any mode: those tagged `copilot`
-	// or `copilot-research` count as `RESOLVED` instead, and copilot chat and Advice
+	// Assist copilot conversations are never `ESCALATED`, in any mode: those tagged `copilot`,
+	// `copilot-research` or `copilot-advice` count as `RESOLVED` instead, and copilot chat
 	// conversations are `INELIGIBLE`. Billing status: not billable. Shown in Agent
 	// Designer as "Escalated".
 	ResolutionStatusEscalated ResolutionStatus = "ESCALATED"
@@ -26178,8 +26257,8 @@ const (
 	// A voice call of 5 seconds or less, measured from the first message to the last. Billing
 	// status: not eligible. Shown in Agent Designer as "Hangup".
 	ResolutionStatusHangup ResolutionStatus = "HANGUP"
-	// A copilot chat or Advice conversation (tagged `copilot-chat` or `copilot-advice`). Other
-	// Agent Assist copilot conversations, such as those tagged `copilot` or `copilot-research`,
+	// A copilot chat conversation (tagged `copilot-chat`). Other Agent Assist copilot
+	// conversations, such as those tagged `copilot`, `copilot-research` or `copilot-advice`,
 	// keep the normal statuses but are never `ESCALATED`. Billing status: not eligible. Shown in
 	// Agent Designer as "Ineligible". Not the same as the `INELIGIBLE` billing status, which
 	// covers every not eligible status.
@@ -28573,9 +28652,8 @@ type SimulationContext struct {
 	// When true, the simulation evaluates the agent's charters even if charter evaluation is
 	// turned off for the agent. When absent or false, the simulation follows the agent's own
 	// charter evaluation setting, like any other conversation. While charters are evaluated,
-	// `additionalPromptText` has no effect. Not yet enabled for every agent: until it is, the
-	// value is stored and returned, and the agent's own setting applies. A conversation that
-	// already exists keeps the value it was created with.
+	// `additionalPromptText` has no effect. A conversation that already exists keeps the value
+	// it was created with.
 	EvaluateWithCharters *bool `json:"evaluateWithCharters,omitempty" url:"evaluateWithCharters,omitempty"`
 	// What the platform does when the agent executes each action during this simulation. At
 	// most one entry per action; a request that names an action twice is rejected. An action
@@ -28953,9 +29031,8 @@ type SimulationSetupFields struct {
 	// When true, the simulation evaluates the agent's charters even if charter evaluation is
 	// turned off for the agent. When absent or false, the simulation follows the agent's own
 	// charter evaluation setting, like any other conversation. While charters are evaluated,
-	// `additionalPromptText` has no effect. Not yet enabled for every agent: until it is, the
-	// value is stored and returned, and the agent's own setting applies. A conversation that
-	// already exists keeps the value it was created with.
+	// `additionalPromptText` has no effect. A conversation that already exists keeps the value
+	// it was created with.
 	EvaluateWithCharters *bool `json:"evaluateWithCharters,omitempty" url:"evaluateWithCharters,omitempty"`
 	// What the platform does when the agent executes each action during this simulation. At
 	// most one entry per action; a request that names an action twice is rejected. An action
@@ -30217,8 +30294,12 @@ const (
 	SystemEventNameBotReplyCreated SystemEventName = "BOT_REPLY_CREATED"
 	// The user sent a message in a conversation. `references` carries the conversation and the message. Unlike `BOT_REPLY_CREATED`, it is recorded as soon as Maven saves the message, without waiting for analysis. Each message is recorded once.
 	SystemEventNameUserMessageCreated SystemEventName = "USER_MESSAGE_CREATED"
+	// A scheduled event trigger came due. `references` carries the trigger, and `contextInfo.additionalData` carries the time it was due as `scheduledFor`. Maven saves one per fire, and only that trigger receives it: no other trigger can match one, so a schedule fire never starts a chain of triggers. A trigger condition that names it is rejected with 400. In development.
+	SystemEventNameTriggerScheduleFired SystemEventName = "TRIGGER_SCHEDULE_FIRED"
 	// An intelligent field's value on a conversation or agent user was set or changed. `references` carries the field and the conversation or agent user the value belongs to; `contextInfo.additionalData` carries the new `value` and the `previousValue` (see `AdditionalDataKey`). A string value is written as is, a boolean or number as its text (`true`, `3`), and a multi-select's options as a JSON array. A key is absent when its value is undetermined or, for `previousValue`, when the field had no previous value.
 	SystemEventNameIntelligentFieldValueChanged SystemEventName = "INTELLIGENT_FIELD_VALUE_CHANGED"
+	// An agent was created. Maven records this event for the organization, not for the new agent, so Maven's record of it is not returned by an agent's event search and does not fire an agent's triggers. Agents created before this event existed have none, and a rare failure can leave one out.
+	SystemEventNameAgentCreated SystemEventName = "AGENT_CREATED"
 )
 
 func NewSystemEventNameFromString(s string) (SystemEventName, error) {
@@ -30251,8 +30332,12 @@ func NewSystemEventNameFromString(s string) (SystemEventName, error) {
 		return SystemEventNameBotReplyCreated, nil
 	case "USER_MESSAGE_CREATED":
 		return SystemEventNameUserMessageCreated, nil
+	case "TRIGGER_SCHEDULE_FIRED":
+		return SystemEventNameTriggerScheduleFired, nil
 	case "INTELLIGENT_FIELD_VALUE_CHANGED":
 		return SystemEventNameIntelligentFieldValueChanged, nil
+	case "AGENT_CREATED":
+		return SystemEventNameAgentCreated, nil
 	}
 	var t SystemEventName
 	return "", fmt.Errorf("%s is not a valid %T", s, t)

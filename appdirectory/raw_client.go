@@ -121,7 +121,7 @@ func (r *RawClient) Install(
 	appID string,
 	request *mavenagigo.InstallDirectoryAppRequest,
 	opts ...option.RequestOption,
-) (*core.Response[any], error) {
+) (*core.Response[*mavenagigo.MarketplaceAppDetail], error) {
 	options := core.NewRequestOptions(opts...)
 	baseURL := internal.ResolveBaseURL(
 		options.BaseURL,
@@ -136,6 +136,7 @@ func (r *RawClient) Install(
 		r.options.ToHeader(),
 		options.ToHeader(),
 	)
+	var response *mavenagigo.MarketplaceAppDetail
 	raw, err := r.caller.Call(
 		ctx,
 		&internal.CallParams{
@@ -147,16 +148,17 @@ func (r *RawClient) Install(
 			QueryParameters: options.QueryParameters,
 			Client:          options.HTTPClient,
 			Request:         request,
+			Response:        &response,
 			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
 		},
 	)
 	if err != nil {
 		return nil, err
 	}
-	return &core.Response[any]{
+	return &core.Response[*mavenagigo.MarketplaceAppDetail]{
 		StatusCode: raw.StatusCode,
 		Header:     raw.Header,
-		Body:       nil,
+		Body:       response,
 	}, nil
 }
 

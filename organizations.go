@@ -7,6 +7,7 @@ import (
 	fmt "fmt"
 	internal "github.com/mavenagi/mavenagi-go/internal"
 	big "math/big"
+	time "time"
 )
 
 var (
@@ -205,6 +206,10 @@ var (
 	organizationFieldName            = big.NewInt(1 << 0)
 	organizationFieldDefaultLanguage = big.NewInt(1 << 1)
 	organizationFieldOrganizationID  = big.NewInt(1 << 2)
+	organizationFieldCreatedAt       = big.NewInt(1 << 3)
+	organizationFieldUpdatedAt       = big.NewInt(1 << 4)
+	organizationFieldCreatedBy       = big.NewInt(1 << 5)
+	organizationFieldUpdatedBy       = big.NewInt(1 << 6)
 )
 
 type Organization struct {
@@ -214,6 +219,14 @@ type Organization struct {
 	DefaultLanguage string `json:"defaultLanguage" url:"defaultLanguage"`
 	// ID that uniquely identifies this organization
 	OrganizationID *EntityIDBase `json:"organizationId" url:"organizationId"`
+	// When the organization was created.
+	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
+	// When the organization was last changed, through `create` or `patch`. Maven's own upkeep of the organization, such as linking it to its sign-in provider, also moves it.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// Who created the organization. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the organization, as `updatedAt` dates it. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -241,6 +254,34 @@ func (o *Organization) GetOrganizationID() *EntityIDBase {
 		return nil
 	}
 	return o.OrganizationID
+}
+
+func (o *Organization) GetCreatedAt() *time.Time {
+	if o == nil {
+		return nil
+	}
+	return o.CreatedAt
+}
+
+func (o *Organization) GetUpdatedAt() *time.Time {
+	if o == nil {
+		return nil
+	}
+	return o.UpdatedAt
+}
+
+func (o *Organization) GetCreatedBy() *ChangeAuthor {
+	if o == nil {
+		return nil
+	}
+	return o.CreatedBy
+}
+
+func (o *Organization) GetUpdatedBy() *ChangeAuthor {
+	if o == nil {
+		return nil
+	}
+	return o.UpdatedBy
 }
 
 func (o *Organization) GetExtraProperties() map[string]interface{} {
@@ -275,13 +316,49 @@ func (o *Organization) SetOrganizationID(organizationID *EntityIDBase) {
 	o.require(organizationFieldOrganizationID)
 }
 
+// SetCreatedAt sets the CreatedAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *Organization) SetCreatedAt(createdAt *time.Time) {
+	o.CreatedAt = createdAt
+	o.require(organizationFieldCreatedAt)
+}
+
+// SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *Organization) SetUpdatedAt(updatedAt *time.Time) {
+	o.UpdatedAt = updatedAt
+	o.require(organizationFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *Organization) SetCreatedBy(createdBy *ChangeAuthor) {
+	o.CreatedBy = createdBy
+	o.require(organizationFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *Organization) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	o.UpdatedBy = updatedBy
+	o.require(organizationFieldUpdatedBy)
+}
+
 func (o *Organization) UnmarshalJSON(data []byte) error {
-	type unmarshaler Organization
-	var value unmarshaler
-	if err := json.Unmarshal(data, &value); err != nil {
+	type embed Organization
+	var unmarshaler = struct {
+		embed
+		CreatedAt *internal.DateTime `json:"createdAt,omitempty"`
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
+	}{
+		embed: embed(*o),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
 		return err
 	}
-	*o = Organization(value)
+	*o = Organization(unmarshaler.embed)
+	o.CreatedAt = unmarshaler.CreatedAt.TimePtr()
+	o.UpdatedAt = unmarshaler.UpdatedAt.TimePtr()
 	extraProperties, err := internal.ExtractExtraProperties(data, *o)
 	if err != nil {
 		return err
@@ -295,8 +372,12 @@ func (o *Organization) MarshalJSON() ([]byte, error) {
 	type embed Organization
 	var marshaler = struct {
 		embed
+		CreatedAt *internal.DateTime `json:"createdAt,omitempty"`
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
 	}{
-		embed: embed(*o),
+		embed:     embed(*o),
+		CreatedAt: internal.NewOptionalDateTime(o.CreatedAt),
+		UpdatedAt: internal.NewOptionalDateTime(o.UpdatedAt),
 	}
 	explicitMarshaler := internal.HandleExplicitFields(marshaler, o.explicitFields)
 	return json.Marshal(explicitMarshaler)

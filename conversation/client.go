@@ -49,6 +49,9 @@ func NewClient(options *core.RequestOptions) *Client {
 //
 // Conversations can not be modified using this API. If the conversation already exists then the existing conversation will be returned.
 //
+// The conversation belongs to the calling app. Whether it is a simulation is fixed here, when it is created: pass
+// `simulationContext` to make it one.
+//
 // After initialization,
 // - metadata can be changed using the `updateConversationMetadata` API.
 // - messages can be added to the conversation with the `appendNewMessages` or `ask` APIs.
@@ -181,6 +184,16 @@ func (c *Client) AppendNewMessages(
 // Get an answer from Maven for a given user question. If the user question or its answer already exists,
 // they will be reused and will not be updated. Messages do not allow modification once generated.
 //
+// If no conversation with this ID exists for the calling app, `ask` creates one, and it is live, not a simulation:
+// its actions run against real systems. To test without acting on real systems, call `initialize` first with a
+// `simulationContext` whose `defaultActionBehavior` is a `fixedResponse`. The lookup uses the calling app only, so
+// the ID of a conversation another app created starts a new conversation under the calling app rather than
+// continuing that one.
+//
+// The response leaves out each message's `logic`. Its `summary` and `analysis` are calculated on a delay, so they
+// may not reflect this answer yet (for example `summary.matchedCharterIds` or `analysis.intelligentFieldValues`);
+// read them later with `get`.
+//
 // A closed conversation (`open` set to false) takes no new questions and returns a 400.
 //
 // Concurrency Behavior:
@@ -213,6 +226,12 @@ func (c *Client) Ask(
 // Get an answer from Maven for a given user question with a streaming response. The response will be sent as a stream of events.
 // The text portions of stream responses should be concatenated to form the full response text.
 // Action and metadata events should overwrite past data and do not need concatenation.
+//
+// If no conversation with this ID exists for the calling app, `askStream` creates one, and it is live, not a
+// simulation: its actions run against real systems. To test without acting on real systems, call `initialize`
+// first with a `simulationContext` whose `defaultActionBehavior` is a `fixedResponse`. The lookup uses the calling
+// app only, so the ID of a conversation another app created starts a new conversation under the calling app rather
+// than continuing that one.
 //
 // If the user question or its answer already exists, they will be reused and will not be updated.
 // Messages do not allow modification once generated.

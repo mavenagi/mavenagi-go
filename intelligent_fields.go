@@ -335,7 +335,7 @@ type IntelligentFieldBase struct {
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
-	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
+	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Only a `CONVERSATION` field can be used in a charter or segment precondition. An `AGENT_USER` field has no value on a conversation, so a precondition that names one is rejected. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
 	EntityType EntityType `json:"entityType" url:"entityType"`
 	// On a request, the agent variant to stage the write in. On a response, the variant the request named, if any; absent when it named none.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
@@ -606,9 +606,9 @@ var (
 	intelligentFieldDetailResponseFieldCreatedAt           = big.NewInt(1 << 7)
 	intelligentFieldDetailResponseFieldUpdatedAt           = big.NewInt(1 << 8)
 	intelligentFieldDetailResponseFieldStatus              = big.NewInt(1 << 9)
-	intelligentFieldDetailResponseFieldFieldID             = big.NewInt(1 << 10)
-	intelligentFieldDetailResponseFieldCreatedBy           = big.NewInt(1 << 11)
-	intelligentFieldDetailResponseFieldUpdatedBy           = big.NewInt(1 << 12)
+	intelligentFieldDetailResponseFieldCreatedBy           = big.NewInt(1 << 10)
+	intelligentFieldDetailResponseFieldUpdatedBy           = big.NewInt(1 << 11)
+	intelligentFieldDetailResponseFieldFieldID             = big.NewInt(1 << 12)
 	intelligentFieldDetailResponseFieldReferencingCharters = big.NewInt(1 << 13)
 )
 
@@ -633,7 +633,7 @@ type IntelligentFieldDetailResponse struct {
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
-	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
+	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Only a `CONVERSATION` field can be used in a charter or segment precondition. An `AGENT_USER` field has no value on a conversation, so a precondition that names one is rejected. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
 	EntityType EntityType `json:"entityType" url:"entityType"`
 	// On a request, the agent variant to stage the write in. On a response, the variant the request named, if any; absent when it named none.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
@@ -649,12 +649,12 @@ type IntelligentFieldDetailResponse struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this intelligent field
 	FieldID *EntityID `json:"fieldId" url:"fieldId"`
-	// Who wrote this version of the field. Absent when no one was recorded. Shown in Agent Designer as "Created by" on a field a variant adds.
-	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
-	// Who last changed this version of the field. Absent when no one was recorded. Shown in Agent Designer as "Modified by" on a field a variant changes.
-	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// Charters whose precondition references this intelligent field. A field referenced by
 	// an active precondition cannot be deactivated.
 	ReferencingCharters []*CharterSummary `json:"referencingCharters,omitempty" url:"referencingCharters,omitempty"`
@@ -736,13 +736,6 @@ func (i *IntelligentFieldDetailResponse) GetStatus() CapabilityStatus {
 	return i.Status
 }
 
-func (i *IntelligentFieldDetailResponse) GetFieldID() *EntityID {
-	if i == nil {
-		return nil
-	}
-	return i.FieldID
-}
-
 func (i *IntelligentFieldDetailResponse) GetCreatedBy() *ChangeAuthor {
 	if i == nil {
 		return nil
@@ -755,6 +748,13 @@ func (i *IntelligentFieldDetailResponse) GetUpdatedBy() *ChangeAuthor {
 		return nil
 	}
 	return i.UpdatedBy
+}
+
+func (i *IntelligentFieldDetailResponse) GetFieldID() *EntityID {
+	if i == nil {
+		return nil
+	}
+	return i.FieldID
 }
 
 func (i *IntelligentFieldDetailResponse) GetReferencingCharters() []*CharterSummary {
@@ -845,13 +845,6 @@ func (i *IntelligentFieldDetailResponse) SetStatus(status CapabilityStatus) {
 	i.require(intelligentFieldDetailResponseFieldStatus)
 }
 
-// SetFieldID sets the FieldID field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (i *IntelligentFieldDetailResponse) SetFieldID(fieldID *EntityID) {
-	i.FieldID = fieldID
-	i.require(intelligentFieldDetailResponseFieldFieldID)
-}
-
 // SetCreatedBy sets the CreatedBy field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (i *IntelligentFieldDetailResponse) SetCreatedBy(createdBy *ChangeAuthor) {
@@ -864,6 +857,13 @@ func (i *IntelligentFieldDetailResponse) SetCreatedBy(createdBy *ChangeAuthor) {
 func (i *IntelligentFieldDetailResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
 	i.UpdatedBy = updatedBy
 	i.require(intelligentFieldDetailResponseFieldUpdatedBy)
+}
+
+// SetFieldID sets the FieldID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldDetailResponse) SetFieldID(fieldID *EntityID) {
+	i.FieldID = fieldID
+	i.require(intelligentFieldDetailResponseFieldFieldID)
 }
 
 // SetReferencingCharters sets the ReferencingCharters field and marks it as non-optional;
@@ -924,6 +924,341 @@ func (i *IntelligentFieldDetailResponse) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// A single staged version of an intelligent field within an agent variant's working set.
+var (
+	intelligentFieldEditFieldEntityID  = big.NewInt(1 << 0)
+	intelligentFieldEditFieldDebugInfo = big.NewInt(1 << 1)
+	intelligentFieldEditFieldPayload   = big.NewInt(1 << 2)
+	intelligentFieldEditFieldUpdatedAt = big.NewInt(1 << 3)
+	intelligentFieldEditFieldUpdatedBy = big.NewInt(1 << 4)
+)
+
+type IntelligentFieldEdit struct {
+	// ID of the intelligent field this edit targets
+	EntityID *EntityIDWithoutAgent `json:"entityId" url:"entityId"`
+	// Diagnostic detail about this staged edit. Informational only.
+	DebugInfo *VariantDebugInfo `json:"debugInfo" url:"debugInfo"`
+	// The field content staged by this edit.
+	Payload *IntelligentFieldPayload `json:"payload" url:"payload"`
+	// When this variant last changed the field. A save that leaves the field's content unchanged doesn't move it.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// Who last staged this edit in the variant, as `updatedAt` dates it. Absent when no one was recorded. Shown in Agent Designer as the staged change's "Editor".
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (i *IntelligentFieldEdit) GetEntityID() *EntityIDWithoutAgent {
+	if i == nil {
+		return nil
+	}
+	return i.EntityID
+}
+
+func (i *IntelligentFieldEdit) GetDebugInfo() *VariantDebugInfo {
+	if i == nil {
+		return nil
+	}
+	return i.DebugInfo
+}
+
+func (i *IntelligentFieldEdit) GetPayload() *IntelligentFieldPayload {
+	if i == nil {
+		return nil
+	}
+	return i.Payload
+}
+
+func (i *IntelligentFieldEdit) GetUpdatedAt() *time.Time {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedAt
+}
+
+func (i *IntelligentFieldEdit) GetUpdatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedBy
+}
+
+func (i *IntelligentFieldEdit) GetExtraProperties() map[string]interface{} {
+	return i.extraProperties
+}
+
+func (i *IntelligentFieldEdit) require(field *big.Int) {
+	if i.explicitFields == nil {
+		i.explicitFields = big.NewInt(0)
+	}
+	i.explicitFields.Or(i.explicitFields, field)
+}
+
+// SetEntityID sets the EntityID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldEdit) SetEntityID(entityID *EntityIDWithoutAgent) {
+	i.EntityID = entityID
+	i.require(intelligentFieldEditFieldEntityID)
+}
+
+// SetDebugInfo sets the DebugInfo field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldEdit) SetDebugInfo(debugInfo *VariantDebugInfo) {
+	i.DebugInfo = debugInfo
+	i.require(intelligentFieldEditFieldDebugInfo)
+}
+
+// SetPayload sets the Payload field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldEdit) SetPayload(payload *IntelligentFieldPayload) {
+	i.Payload = payload
+	i.require(intelligentFieldEditFieldPayload)
+}
+
+// SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldEdit) SetUpdatedAt(updatedAt *time.Time) {
+	i.UpdatedAt = updatedAt
+	i.require(intelligentFieldEditFieldUpdatedAt)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldEdit) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	i.UpdatedBy = updatedBy
+	i.require(intelligentFieldEditFieldUpdatedBy)
+}
+
+func (i *IntelligentFieldEdit) UnmarshalJSON(data []byte) error {
+	type embed IntelligentFieldEdit
+	var unmarshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
+	}{
+		embed: embed(*i),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	*i = IntelligentFieldEdit(unmarshaler.embed)
+	i.UpdatedAt = unmarshaler.UpdatedAt.TimePtr()
+	extraProperties, err := internal.ExtractExtraProperties(data, *i)
+	if err != nil {
+		return err
+	}
+	i.extraProperties = extraProperties
+	i.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (i *IntelligentFieldEdit) MarshalJSON() ([]byte, error) {
+	type embed IntelligentFieldEdit
+	var marshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
+	}{
+		embed:     embed(*i),
+		UpdatedAt: internal.NewOptionalDateTime(i.UpdatedAt),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, i.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (i *IntelligentFieldEdit) String() string {
+	if len(i.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(i.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(i); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", i)
+}
+
+// The intelligent field content staged by a single edit.
+var (
+	intelligentFieldPayloadFieldValidationType = big.NewInt(1 << 0)
+	intelligentFieldPayloadFieldDefinition     = big.NewInt(1 << 1)
+	intelligentFieldPayloadFieldEnumOptions    = big.NewInt(1 << 2)
+	intelligentFieldPayloadFieldName           = big.NewInt(1 << 3)
+	intelligentFieldPayloadFieldDescription    = big.NewInt(1 << 4)
+	intelligentFieldPayloadFieldStatus         = big.NewInt(1 << 5)
+)
+
+type IntelligentFieldPayload struct {
+	// The type of value this field holds. It constrains the schema the LLM is asked to fill
+	// and the JSON type of the computed `value`.
+	//
+	// - STRING / MULTILINE: a single string
+	// - MULTI_SELECT: a list of strings
+	// - BOOLEAN: `true` or `false`
+	// - NUMBER: a number
+	//
+	// For a single select, use STRING or NUMBER together with `enumOptions`.
+	//
+	// Shown in Agent Designer as "Value format" or "Field type".
+	ValidationType IntelligentFieldType `json:"validationType" url:"validationType"`
+	// Definition used by the LLM when generating this field's value. Shown in Agent Designer as "Define this field" (the evaluation instructions).
+	Definition string `json:"definition" url:"definition"`
+	// The finite set of values this field may take. Omit to let the LLM produce any value of
+	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
+	// as at least one remains.
+	//
+	// Shown in Agent Designer as "Select Options".
+	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
+	// Display name for the intelligent field
+	Name string `json:"name" url:"name"`
+	// A plain text description of the intelligent field.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// Lifecycle state for whether this field edit is evaluated by workflows. A field created in the variant starts ACTIVE, or INACTIVE while the agent is at its limit of active fields. Use PATCH to change it.
+	Status *CapabilityStatus `json:"status,omitempty" url:"status,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (i *IntelligentFieldPayload) GetValidationType() IntelligentFieldType {
+	if i == nil {
+		return ""
+	}
+	return i.ValidationType
+}
+
+func (i *IntelligentFieldPayload) GetDefinition() string {
+	if i == nil {
+		return ""
+	}
+	return i.Definition
+}
+
+func (i *IntelligentFieldPayload) GetEnumOptions() []*EnumOption {
+	if i == nil {
+		return nil
+	}
+	return i.EnumOptions
+}
+
+func (i *IntelligentFieldPayload) GetName() string {
+	if i == nil {
+		return ""
+	}
+	return i.Name
+}
+
+func (i *IntelligentFieldPayload) GetDescription() *string {
+	if i == nil {
+		return nil
+	}
+	return i.Description
+}
+
+func (i *IntelligentFieldPayload) GetStatus() *CapabilityStatus {
+	if i == nil {
+		return nil
+	}
+	return i.Status
+}
+
+func (i *IntelligentFieldPayload) GetExtraProperties() map[string]interface{} {
+	return i.extraProperties
+}
+
+func (i *IntelligentFieldPayload) require(field *big.Int) {
+	if i.explicitFields == nil {
+		i.explicitFields = big.NewInt(0)
+	}
+	i.explicitFields.Or(i.explicitFields, field)
+}
+
+// SetValidationType sets the ValidationType field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldPayload) SetValidationType(validationType IntelligentFieldType) {
+	i.ValidationType = validationType
+	i.require(intelligentFieldPayloadFieldValidationType)
+}
+
+// SetDefinition sets the Definition field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldPayload) SetDefinition(definition string) {
+	i.Definition = definition
+	i.require(intelligentFieldPayloadFieldDefinition)
+}
+
+// SetEnumOptions sets the EnumOptions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldPayload) SetEnumOptions(enumOptions []*EnumOption) {
+	i.EnumOptions = enumOptions
+	i.require(intelligentFieldPayloadFieldEnumOptions)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldPayload) SetName(name string) {
+	i.Name = name
+	i.require(intelligentFieldPayloadFieldName)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldPayload) SetDescription(description *string) {
+	i.Description = description
+	i.require(intelligentFieldPayloadFieldDescription)
+}
+
+// SetStatus sets the Status field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldPayload) SetStatus(status *CapabilityStatus) {
+	i.Status = status
+	i.require(intelligentFieldPayloadFieldStatus)
+}
+
+func (i *IntelligentFieldPayload) UnmarshalJSON(data []byte) error {
+	type unmarshaler IntelligentFieldPayload
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*i = IntelligentFieldPayload(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *i)
+	if err != nil {
+		return err
+	}
+	i.extraProperties = extraProperties
+	i.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (i *IntelligentFieldPayload) MarshalJSON() ([]byte, error) {
+	type embed IntelligentFieldPayload
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*i),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, i.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (i *IntelligentFieldPayload) String() string {
+	if len(i.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(i.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(i); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", i)
+}
+
 var (
 	intelligentFieldRequestFieldValidationType = big.NewInt(1 << 0)
 	intelligentFieldRequestFieldDefinition     = big.NewInt(1 << 1)
@@ -956,7 +1291,7 @@ type IntelligentFieldRequest struct {
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
-	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
+	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Only a `CONVERSATION` field can be used in a charter or segment precondition. An `AGENT_USER` field has no value on a conversation, so a precondition that names one is rejected. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
 	EntityType EntityType `json:"entityType" url:"entityType"`
 	// On a request, the agent variant to stage the write in. On a response, the variant the request named, if any; absent when it named none.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
@@ -1137,6 +1472,8 @@ func (i *IntelligentFieldRequest) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// An intelligent field, read at one version of it. Agent Designer shows `createdBy` as "Created
+// by" on a field a variant adds, and `updatedBy` as "Modified by" on a field a variant changes.
 var (
 	intelligentFieldResponseFieldValidationType = big.NewInt(1 << 0)
 	intelligentFieldResponseFieldDefinition     = big.NewInt(1 << 1)
@@ -1148,9 +1485,9 @@ var (
 	intelligentFieldResponseFieldCreatedAt      = big.NewInt(1 << 7)
 	intelligentFieldResponseFieldUpdatedAt      = big.NewInt(1 << 8)
 	intelligentFieldResponseFieldStatus         = big.NewInt(1 << 9)
-	intelligentFieldResponseFieldFieldID        = big.NewInt(1 << 10)
-	intelligentFieldResponseFieldCreatedBy      = big.NewInt(1 << 11)
-	intelligentFieldResponseFieldUpdatedBy      = big.NewInt(1 << 12)
+	intelligentFieldResponseFieldCreatedBy      = big.NewInt(1 << 10)
+	intelligentFieldResponseFieldUpdatedBy      = big.NewInt(1 << 11)
+	intelligentFieldResponseFieldFieldID        = big.NewInt(1 << 12)
 )
 
 type IntelligentFieldResponse struct {
@@ -1174,7 +1511,7 @@ type IntelligentFieldResponse struct {
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
-	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
+	// Target entity type for evaluation. CONVERSATION is supported, and AGENT_USER is supported for agents with user-level intelligent fields enabled. The backend will return an error for other types. Only a `CONVERSATION` field can be used in a charter or segment precondition. An `AGENT_USER` field has no value on a conversation, so a precondition that names one is rejected. Shown in Agent Designer as "Target", with `CONVERSATION` as "On conversations" and `AGENT_USER` as "On users".
 	EntityType EntityType `json:"entityType" url:"entityType"`
 	// On a request, the agent variant to stage the write in. On a response, the variant the request named, if any; absent when it named none.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
@@ -1190,12 +1527,12 @@ type IntelligentFieldResponse struct {
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
 	// Whether the agent uses this capability, and whether it still exists.
 	Status CapabilityStatus `json:"status" url:"status"`
+	// Who created the capability. For an intelligent field, who wrote the version this response reads. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the capability, as `updatedAt` dates it. For an intelligent field, who last changed this version. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this intelligent field
 	FieldID *EntityID `json:"fieldId" url:"fieldId"`
-	// Who wrote this version of the field. Absent when no one was recorded. Shown in Agent Designer as "Created by" on a field a variant adds.
-	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
-	// Who last changed this version of the field. Absent when no one was recorded. Shown in Agent Designer as "Modified by" on a field a variant changes.
-	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1274,13 +1611,6 @@ func (i *IntelligentFieldResponse) GetStatus() CapabilityStatus {
 	return i.Status
 }
 
-func (i *IntelligentFieldResponse) GetFieldID() *EntityID {
-	if i == nil {
-		return nil
-	}
-	return i.FieldID
-}
-
 func (i *IntelligentFieldResponse) GetCreatedBy() *ChangeAuthor {
 	if i == nil {
 		return nil
@@ -1293,6 +1623,13 @@ func (i *IntelligentFieldResponse) GetUpdatedBy() *ChangeAuthor {
 		return nil
 	}
 	return i.UpdatedBy
+}
+
+func (i *IntelligentFieldResponse) GetFieldID() *EntityID {
+	if i == nil {
+		return nil
+	}
+	return i.FieldID
 }
 
 func (i *IntelligentFieldResponse) GetExtraProperties() map[string]interface{} {
@@ -1376,13 +1713,6 @@ func (i *IntelligentFieldResponse) SetStatus(status CapabilityStatus) {
 	i.require(intelligentFieldResponseFieldStatus)
 }
 
-// SetFieldID sets the FieldID field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (i *IntelligentFieldResponse) SetFieldID(fieldID *EntityID) {
-	i.FieldID = fieldID
-	i.require(intelligentFieldResponseFieldFieldID)
-}
-
 // SetCreatedBy sets the CreatedBy field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (i *IntelligentFieldResponse) SetCreatedBy(createdBy *ChangeAuthor) {
@@ -1395,6 +1725,13 @@ func (i *IntelligentFieldResponse) SetCreatedBy(createdBy *ChangeAuthor) {
 func (i *IntelligentFieldResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
 	i.UpdatedBy = updatedBy
 	i.require(intelligentFieldResponseFieldUpdatedBy)
+}
+
+// SetFieldID sets the FieldID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldResponse) SetFieldID(fieldID *EntityID) {
+	i.FieldID = fieldID
+	i.require(intelligentFieldResponseFieldFieldID)
 }
 
 func (i *IntelligentFieldResponse) UnmarshalJSON(data []byte) error {

@@ -115,7 +115,7 @@ func TestAppDirectoryInstallWithWireMock(
 			"key": "value",
 		},
 	}
-	invocationErr := client.AppDirectory.Install(
+	_, invocationErr := client.AppDirectory.Install(
 		context.TODO(),
 		"appId",
 		request,

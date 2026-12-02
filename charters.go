@@ -183,11 +183,11 @@ var (
 type CharterPatchRequest struct {
 	// The App ID of the charter to update. If not provided, the ID of the calling app will be used.
 	AppID *string `json:"appId,omitempty" url:"-"`
-	// The display name of the charter.
+	// The display name of the charter. At most 64 characters.
 	Name *string `json:"name,omitempty" url:"-"`
-	// A plain text description. Omit to leave unchanged.
+	// A plain text description, at most 1,024 characters. Omit to leave unchanged.
 	Description *string `json:"description,omitempty" url:"-"`
-	// The instruction text. Omit to leave unchanged.
+	// The instruction text. Its length is limited; a longer manual is rejected with a 400 whose message gives the limit. Omit to leave unchanged.
 	Manual *string `json:"manual,omitempty" url:"-"`
 	// Move this charter to a new parent. Omit to leave the current parent unchanged.
 	// To promote this charter to root level instead, set the field explicitly to null.
@@ -199,7 +199,8 @@ type CharterPatchRequest struct {
 	// rule outright -- this is not a merge. Set to null to make this charter a
 	// wildcard, removing the rule. Omit to leave unchanged.
 	Precondition *Precondition `json:"precondition,omitempty" url:"-"`
-	// The lifecycle status of this charter.
+	// The lifecycle status of this charter. A change to `ACTIVE` is rejected with a 400 once the
+	// agent has reached its limit of `ACTIVE` charters.
 	Status *CharterStatus `json:"status,omitempty" url:"-"`
 	// Whether this charter's children mutually exclude each other.
 	// Omit to leave unchanged.
@@ -396,7 +397,7 @@ var (
 )
 
 type CharterBase struct {
-	// Display name for this charter or group.
+	// Display name for this charter or group. At most 64 characters; a longer name is rejected with a 400.
 	Name string `json:"name" url:"name"`
 	// On a write request, the agent variant to stage the write in. On a response, it is set
 	// only on each side of a working-set diff, naming the variant that side comes from; every
@@ -407,11 +408,13 @@ type CharterBase struct {
 	// names no variant is rejected with `VARIANT_REQUIRED`. While they aren't, a write that
 	// names a variant is rejected. An unknown variant is a 404.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
-	// A plain text description of this charter. If not set, existing description is preserved if present.
+	// A plain text description of this charter, at most 1,024 characters. If not set, existing description is preserved if present.
 	Description *string `json:"description,omitempty" url:"description,omitempty"`
 	// Optional additional natural language instruction text when this
 	// charter matches. Manuals concatenate with ancestor charter manuals
-	// before delivery.
+	// before delivery. Its length is limited, and a longer manual is
+	// rejected with a 400 whose message gives the limit; split longer
+	// instructions across charters.
 	//
 	// If not set, existing manual is preserved if present.
 	//
@@ -701,7 +704,7 @@ var (
 )
 
 type CharterContent struct {
-	// Display name for this charter or group.
+	// Display name for this charter or group. At most 64 characters; a longer name is rejected with a 400.
 	Name string `json:"name" url:"name"`
 	// On a write request, the agent variant to stage the write in. On a response, it is set
 	// only on each side of a working-set diff, naming the variant that side comes from; every
@@ -712,11 +715,13 @@ type CharterContent struct {
 	// names no variant is rejected with `VARIANT_REQUIRED`. While they aren't, a write that
 	// names a variant is rejected. An unknown variant is a 404.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
-	// A plain text description of this charter. If not set, existing description is preserved if present.
+	// A plain text description of this charter, at most 1,024 characters. If not set, existing description is preserved if present.
 	Description *string `json:"description,omitempty" url:"description,omitempty"`
 	// Optional additional natural language instruction text when this
 	// charter matches. Manuals concatenate with ancestor charter manuals
-	// before delivery.
+	// before delivery. Its length is limited, and a longer manual is
+	// rejected with a 400 whose message gives the limit; split longer
+	// instructions across charters.
 	//
 	// If not set, existing manual is preserved if present.
 	//
@@ -951,6 +956,164 @@ func (c *CharterContent) MarshalJSON() ([]byte, error) {
 }
 
 func (c *CharterContent) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
+// A single staged version of a charter within an agent variant's working set. The staged
+// content lives entirely in `payload`. Don't also extend CharterBase here -- that would put
+// its `name`, `description` and `manual` on this envelope as well as inside `payload`.
+var (
+	charterEditFieldEntityID  = big.NewInt(1 << 0)
+	charterEditFieldDebugInfo = big.NewInt(1 << 1)
+	charterEditFieldPayload   = big.NewInt(1 << 2)
+	charterEditFieldUpdatedAt = big.NewInt(1 << 3)
+	charterEditFieldUpdatedBy = big.NewInt(1 << 4)
+)
+
+type CharterEdit struct {
+	// ID of the charter this edit targets
+	EntityID *EntityIDWithoutAgent `json:"entityId" url:"entityId"`
+	// Diagnostic detail about this staged edit. Informational only.
+	DebugInfo *VariantDebugInfo `json:"debugInfo" url:"debugInfo"`
+	// The staged charter content for this version.
+	Payload *CharterPayload `json:"payload" url:"payload"`
+	// When this edit was last staged in the variant, including a re-stage caused by an edit to its parent or a sibling's rank. Re-staging the version already staged doesn't move it.
+	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// Who last staged this edit in the variant, as `updatedAt` dates it, including a re-stage caused by an edit to its parent or a sibling's rank. Absent when no one was recorded. Shown in Agent Designer as the staged change's "Editor".
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *CharterEdit) GetEntityID() *EntityIDWithoutAgent {
+	if c == nil {
+		return nil
+	}
+	return c.EntityID
+}
+
+func (c *CharterEdit) GetDebugInfo() *VariantDebugInfo {
+	if c == nil {
+		return nil
+	}
+	return c.DebugInfo
+}
+
+func (c *CharterEdit) GetPayload() *CharterPayload {
+	if c == nil {
+		return nil
+	}
+	return c.Payload
+}
+
+func (c *CharterEdit) GetUpdatedAt() *time.Time {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedAt
+}
+
+func (c *CharterEdit) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
+}
+
+func (c *CharterEdit) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *CharterEdit) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetEntityID sets the EntityID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterEdit) SetEntityID(entityID *EntityIDWithoutAgent) {
+	c.EntityID = entityID
+	c.require(charterEditFieldEntityID)
+}
+
+// SetDebugInfo sets the DebugInfo field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterEdit) SetDebugInfo(debugInfo *VariantDebugInfo) {
+	c.DebugInfo = debugInfo
+	c.require(charterEditFieldDebugInfo)
+}
+
+// SetPayload sets the Payload field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterEdit) SetPayload(payload *CharterPayload) {
+	c.Payload = payload
+	c.require(charterEditFieldPayload)
+}
+
+// SetUpdatedAt sets the UpdatedAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterEdit) SetUpdatedAt(updatedAt *time.Time) {
+	c.UpdatedAt = updatedAt
+	c.require(charterEditFieldUpdatedAt)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterEdit) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(charterEditFieldUpdatedBy)
+}
+
+func (c *CharterEdit) UnmarshalJSON(data []byte) error {
+	type embed CharterEdit
+	var unmarshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	*c = CharterEdit(unmarshaler.embed)
+	c.UpdatedAt = unmarshaler.UpdatedAt.TimePtr()
+	extraProperties, err := internal.ExtractExtraProperties(data, *c)
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *CharterEdit) MarshalJSON() ([]byte, error) {
+	type embed CharterEdit
+	var marshaler = struct {
+		embed
+		UpdatedAt *internal.DateTime `json:"updatedAt,omitempty"`
+	}{
+		embed:     embed(*c),
+		UpdatedAt: internal.NewOptionalDateTime(c.UpdatedAt),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *CharterEdit) String() string {
 	if len(c.rawJSON) > 0 {
 		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
 			return value
@@ -1476,6 +1639,303 @@ func (c *CharterPatchReferences) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+// The content staged by a single charter edit -- a complete snapshot of the charter as this
+// edit would leave it, not a delta. Everything but `childrenExclusionPolicy` comes from
+// CharterContent, shared with CharterRequest.
+var (
+	charterPayloadFieldName                    = big.NewInt(1 << 0)
+	charterPayloadFieldVariantID               = big.NewInt(1 << 1)
+	charterPayloadFieldDescription             = big.NewInt(1 << 2)
+	charterPayloadFieldManual                  = big.NewInt(1 << 3)
+	charterPayloadFieldParentCharterID         = big.NewInt(1 << 4)
+	charterPayloadFieldPrecondition            = big.NewInt(1 << 5)
+	charterPayloadFieldStatus                  = big.NewInt(1 << 6)
+	charterPayloadFieldType                    = big.NewInt(1 << 7)
+	charterPayloadFieldUserRank                = big.NewInt(1 << 8)
+	charterPayloadFieldReferences              = big.NewInt(1 << 9)
+	charterPayloadFieldChildrenExclusionPolicy = big.NewInt(1 << 10)
+)
+
+type CharterPayload struct {
+	// Display name for this charter or group. At most 64 characters; a longer name is rejected with a 400.
+	Name string `json:"name" url:"name"`
+	// On a write request, the agent variant to stage the write in. On a response, it is set
+	// only on each side of a working-set diff, naming the variant that side comes from; every
+	// other charter response, and every staged-edit payload, leaves it unset.
+	//
+	// While charters are versioned for the agent, a write is staged in this variant's
+	// working set rather than applied to the agent's live configuration, and a write that
+	// names no variant is rejected with `VARIANT_REQUIRED`. While they aren't, a write that
+	// names a variant is rejected. An unknown variant is a 404.
+	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
+	// A plain text description of this charter, at most 1,024 characters. If not set, existing description is preserved if present.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// Optional additional natural language instruction text when this
+	// charter matches. Manuals concatenate with ancestor charter manuals
+	// before delivery. Its length is limited, and a longer manual is
+	// rejected with a 400 whose message gives the limit; split longer
+	// instructions across charters.
+	//
+	// If not set, existing manual is preserved if present.
+	//
+	// Shown in Agent Designer as "Manual", or "Return text" when `type` is `STRICT_RETURN`.
+	Manual *string `json:"manual,omitempty" url:"manual,omitempty"`
+	// The fully-qualified ID of the parent charter. Send null to place this charter at the
+	// root level -- the field is nullable rather than optional, so null is meaningful and
+	// distinct from absent.
+	//
+	// The resulting tree must remain acyclic. A write that would make this charter its own
+	// ancestor is rejected with a 400 and leaves the tree unchanged.
+	ParentCharterID *EntityID `json:"parentCharterId,omitempty" url:"parentCharterId,omitempty"`
+	// The rule controlling when this charter applies. Preconditions on
+	// ancestor charters are AND'd together with this charter's own
+	// precondition to determine whether there is a match. When null, the
+	// charter is a wildcard and always matches (subject to ancestor
+	// preconditions still combining with AND logic).
+	//
+	// Shown in Agent Designer as the charter's "Segment". A null precondition shows as "All conversations".
+	Precondition *Precondition `json:"precondition,omitempty" url:"precondition,omitempty"`
+	// Desired lifecycle status.
+	Status CharterStatus `json:"status" url:"status"`
+	// The behavioral mode for this charter. Defaults to STANDARD when omitted.
+	//
+	// Set at creation and immutable afterward. When updating an existing charter (via
+	// createOrUpdate), this field must either be omitted or repeat the charter's current
+	// type — a differing value is rejected. There is no way to change a charter's type once
+	// created. (Recreating a deleted charter is a create, so it may pick any type.)
+	//
+	// STRICT_RETURN charters cannot have children, and reference neither knowledge bases nor
+	// actions: no charter may name a STRICT_RETURN charter as its parent.
+	Type *CharterType `json:"type,omitempty" url:"type,omitempty"`
+	// User-defined 0-indexed rank among siblings.
+	//
+	// The rank is currently only meaningful for leaf charters as we enforce
+	// mutual exclusion among the leafs and pick only the highest ranked
+	// (lowest numerical value) leaf to include in the round. userRank may have
+	// gaps.
+	//
+	// Lower rank = higher priority. When provided and conflicts with an
+	// existing sibling, siblings at that rank and above are shifted up by 1
+	// (like linked list semantics). When omitted on create, auto-assigned as
+	// `max(siblings.userRank) + 1` (0 if no siblings).
+	UserRank *int `json:"userRank,omitempty" url:"userRank,omitempty"`
+	// Context items (knowledge bases and actions) this charter makes available.
+	// Maximum 50 knowledge bases and 50 actions per charter.
+	References *CharterReferences `json:"references" url:"references"`
+	// Whether this charter's children mutually exclude each other. Defaults to DEFAULT.
+	ChildrenExclusionPolicy *CharterChildrenExclusionPolicy `json:"childrenExclusionPolicy,omitempty" url:"childrenExclusionPolicy,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *CharterPayload) GetName() string {
+	if c == nil {
+		return ""
+	}
+	return c.Name
+}
+
+func (c *CharterPayload) GetVariantID() *EntityIDWithoutAgent {
+	if c == nil {
+		return nil
+	}
+	return c.VariantID
+}
+
+func (c *CharterPayload) GetDescription() *string {
+	if c == nil {
+		return nil
+	}
+	return c.Description
+}
+
+func (c *CharterPayload) GetManual() *string {
+	if c == nil {
+		return nil
+	}
+	return c.Manual
+}
+
+func (c *CharterPayload) GetParentCharterID() *EntityID {
+	if c == nil {
+		return nil
+	}
+	return c.ParentCharterID
+}
+
+func (c *CharterPayload) GetPrecondition() *Precondition {
+	if c == nil {
+		return nil
+	}
+	return c.Precondition
+}
+
+func (c *CharterPayload) GetStatus() CharterStatus {
+	if c == nil {
+		return ""
+	}
+	return c.Status
+}
+
+func (c *CharterPayload) GetType() *CharterType {
+	if c == nil {
+		return nil
+	}
+	return c.Type
+}
+
+func (c *CharterPayload) GetUserRank() *int {
+	if c == nil {
+		return nil
+	}
+	return c.UserRank
+}
+
+func (c *CharterPayload) GetReferences() *CharterReferences {
+	if c == nil {
+		return nil
+	}
+	return c.References
+}
+
+func (c *CharterPayload) GetChildrenExclusionPolicy() *CharterChildrenExclusionPolicy {
+	if c == nil {
+		return nil
+	}
+	return c.ChildrenExclusionPolicy
+}
+
+func (c *CharterPayload) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *CharterPayload) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetName(name string) {
+	c.Name = name
+	c.require(charterPayloadFieldName)
+}
+
+// SetVariantID sets the VariantID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetVariantID(variantID *EntityIDWithoutAgent) {
+	c.VariantID = variantID
+	c.require(charterPayloadFieldVariantID)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetDescription(description *string) {
+	c.Description = description
+	c.require(charterPayloadFieldDescription)
+}
+
+// SetManual sets the Manual field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetManual(manual *string) {
+	c.Manual = manual
+	c.require(charterPayloadFieldManual)
+}
+
+// SetParentCharterID sets the ParentCharterID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetParentCharterID(parentCharterID *EntityID) {
+	c.ParentCharterID = parentCharterID
+	c.require(charterPayloadFieldParentCharterID)
+}
+
+// SetPrecondition sets the Precondition field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetPrecondition(precondition *Precondition) {
+	c.Precondition = precondition
+	c.require(charterPayloadFieldPrecondition)
+}
+
+// SetStatus sets the Status field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetStatus(status CharterStatus) {
+	c.Status = status
+	c.require(charterPayloadFieldStatus)
+}
+
+// SetType sets the Type field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetType(type_ *CharterType) {
+	c.Type = type_
+	c.require(charterPayloadFieldType)
+}
+
+// SetUserRank sets the UserRank field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetUserRank(userRank *int) {
+	c.UserRank = userRank
+	c.require(charterPayloadFieldUserRank)
+}
+
+// SetReferences sets the References field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetReferences(references *CharterReferences) {
+	c.References = references
+	c.require(charterPayloadFieldReferences)
+}
+
+// SetChildrenExclusionPolicy sets the ChildrenExclusionPolicy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterPayload) SetChildrenExclusionPolicy(childrenExclusionPolicy *CharterChildrenExclusionPolicy) {
+	c.ChildrenExclusionPolicy = childrenExclusionPolicy
+	c.require(charterPayloadFieldChildrenExclusionPolicy)
+}
+
+func (c *CharterPayload) UnmarshalJSON(data []byte) error {
+	type unmarshaler CharterPayload
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*c = CharterPayload(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *c)
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *CharterPayload) MarshalJSON() ([]byte, error) {
+	type embed CharterPayload
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*c),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *CharterPayload) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
 // Context items (knowledge bases and actions) a charter makes available.
 var (
 	charterReferencesFieldKnowledgeBases = big.NewInt(1 << 0)
@@ -1597,7 +2057,7 @@ var (
 )
 
 type CharterRequest struct {
-	// Display name for this charter or group.
+	// Display name for this charter or group. At most 64 characters; a longer name is rejected with a 400.
 	Name string `json:"name" url:"name"`
 	// On a write request, the agent variant to stage the write in. On a response, it is set
 	// only on each side of a working-set diff, naming the variant that side comes from; every
@@ -1608,11 +2068,13 @@ type CharterRequest struct {
 	// names no variant is rejected with `VARIANT_REQUIRED`. While they aren't, a write that
 	// names a variant is rejected. An unknown variant is a 404.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
-	// A plain text description of this charter. If not set, existing description is preserved if present.
+	// A plain text description of this charter, at most 1,024 characters. If not set, existing description is preserved if present.
 	Description *string `json:"description,omitempty" url:"description,omitempty"`
 	// Optional additional natural language instruction text when this
 	// charter matches. Manuals concatenate with ancestor charter manuals
-	// before delivery.
+	// before delivery. Its length is limited, and a longer manual is
+	// rejected with a 400 whose message gives the limit; split longer
+	// instructions across charters.
 	//
 	// If not set, existing manual is preserved if present.
 	//
@@ -1890,10 +2352,12 @@ var (
 	charterResponseFieldReferences              = big.NewInt(1 << 12)
 	charterResponseFieldCreatedAt               = big.NewInt(1 << 13)
 	charterResponseFieldUpdatedAt               = big.NewInt(1 << 14)
+	charterResponseFieldCreatedBy               = big.NewInt(1 << 15)
+	charterResponseFieldUpdatedBy               = big.NewInt(1 << 16)
 )
 
 type CharterResponse struct {
-	// Display name for this charter or group.
+	// Display name for this charter or group. At most 64 characters; a longer name is rejected with a 400.
 	Name string `json:"name" url:"name"`
 	// On a write request, the agent variant to stage the write in. On a response, it is set
 	// only on each side of a working-set diff, naming the variant that side comes from; every
@@ -1904,11 +2368,13 @@ type CharterResponse struct {
 	// names no variant is rejected with `VARIANT_REQUIRED`. While they aren't, a write that
 	// names a variant is rejected. An unknown variant is a 404.
 	VariantID *EntityIDWithoutAgent `json:"variantId,omitempty" url:"variantId,omitempty"`
-	// A plain text description of this charter. If not set, existing description is preserved if present.
+	// A plain text description of this charter, at most 1,024 characters. If not set, existing description is preserved if present.
 	Description *string `json:"description,omitempty" url:"description,omitempty"`
 	// Optional additional natural language instruction text when this
 	// charter matches. Manuals concatenate with ancestor charter manuals
-	// before delivery.
+	// before delivery. Its length is limited, and a longer manual is
+	// rejected with a 400 whose message gives the limit; split longer
+	// instructions across charters.
 	//
 	// If not set, existing manual is preserved if present.
 	//
@@ -1940,10 +2406,21 @@ type CharterResponse struct {
 	UserRank int `json:"userRank" url:"userRank"`
 	// Context items (knowledge bases and actions) this charter makes available.
 	References *CharterReferences `json:"references" url:"references"`
-	// The date and time this charter was created.
+	// The date and time this version of the charter was created.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
-	// The date and time this charter was last updated.
+	// The date and time this version of the charter was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who created this version of the charter, as `createdAt` dates it. For the published
+	// charter, that is who first created it. For a version staged in an agent variant, it is
+	// who made the edit that staged it, including a re-stage caused by an edit to its parent
+	// or a sibling's rank. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed this version of the charter, as `updatedAt` dates it. Each change made
+	// outside an agent variant updates the published charter in place, except that neither
+	// `updatedAt` nor this moves for a deletion or for a rank shift caused by a sibling's move.
+	// A version staged in a variant keeps the author it was staged with, so this is the same
+	// as `createdBy`. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2055,6 +2532,20 @@ func (c *CharterResponse) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return c.UpdatedAt
+}
+
+func (c *CharterResponse) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *CharterResponse) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *CharterResponse) GetExtraProperties() map[string]interface{} {
@@ -2171,6 +2662,20 @@ func (c *CharterResponse) SetCreatedAt(createdAt time.Time) {
 func (c *CharterResponse) SetUpdatedAt(updatedAt time.Time) {
 	c.UpdatedAt = updatedAt
 	c.require(charterResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(charterResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(charterResponseFieldUpdatedBy)
 }
 
 func (c *CharterResponse) UnmarshalJSON(data []byte) error {
@@ -2726,6 +3231,8 @@ var (
 	charterSummaryFieldChildrenExclusionPolicy = big.NewInt(1 << 6)
 	charterSummaryFieldCreatedAt               = big.NewInt(1 << 7)
 	charterSummaryFieldUpdatedAt               = big.NewInt(1 << 8)
+	charterSummaryFieldCreatedBy               = big.NewInt(1 << 9)
+	charterSummaryFieldUpdatedBy               = big.NewInt(1 << 10)
 )
 
 type CharterSummary struct {
@@ -2745,10 +3252,21 @@ type CharterSummary struct {
 	Type *CharterType `json:"type,omitempty" url:"type,omitempty"`
 	// Whether this charter's children mutually exclude each other. Defaults to DEFAULT.
 	ChildrenExclusionPolicy *CharterChildrenExclusionPolicy `json:"childrenExclusionPolicy,omitempty" url:"childrenExclusionPolicy,omitempty"`
-	// The date and time this charter was created.
+	// The date and time this version of the charter was created.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
-	// The date and time this charter was last updated.
+	// The date and time this version of the charter was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who created this version of the charter, as `createdAt` dates it. For the published
+	// charter, that is who first created it. For a version staged in an agent variant, it is
+	// who made the edit that staged it, including a re-stage caused by an edit to its parent
+	// or a sibling's rank. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed this version of the charter, as `updatedAt` dates it. Each change made
+	// outside an agent variant updates the published charter in place, except that neither
+	// `updatedAt` nor this moves for a deletion or for a rank shift caused by a sibling's move.
+	// A version staged in a variant keeps the author it was staged with, so this is the same
+	// as `createdBy`. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2818,6 +3336,20 @@ func (c *CharterSummary) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return c.UpdatedAt
+}
+
+func (c *CharterSummary) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *CharterSummary) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *CharterSummary) GetExtraProperties() map[string]interface{} {
@@ -2892,6 +3424,20 @@ func (c *CharterSummary) SetCreatedAt(createdAt time.Time) {
 func (c *CharterSummary) SetUpdatedAt(updatedAt time.Time) {
 	c.UpdatedAt = updatedAt
 	c.require(charterSummaryFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterSummary) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(charterSummaryFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CharterSummary) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(charterSummaryFieldUpdatedBy)
 }
 
 func (c *CharterSummary) UnmarshalJSON(data []byte) error {

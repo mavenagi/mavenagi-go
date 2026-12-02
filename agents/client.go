@@ -179,3 +179,65 @@ func (c *Client) Delete(
 	}
 	return nil
 }
+
+// Get the agent's settings that can be versioned per agent variant (see `AgentSettingName`).
+//
+// Name a variant exactly when a setting is versioned on the agent (listed in its
+// `migrations.versionedEntityTypes`); otherwise it is a 400, with reason `VARIANT_REQUIRED` when no
+// variant is named. Each versioned setting is returned as the variant sees it, its staged
+// edit over its published snapshot; the rest as the agent holds them.
+//
+// <Note>**Required permission:** `read:agents`</Note>
+func (c *Client) GetVersionedSettings(
+	ctx context.Context,
+	// The ID of the organization.
+	organizationReferenceID string,
+	// The ID of the agent.
+	agentReferenceID string,
+	request *mavenagigo.GetVersionedAgentSettingsRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.VersionedAgentSettings, error) {
+	response, err := c.WithRawResponse.GetVersionedSettings(
+		ctx,
+		organizationReferenceID,
+		agentReferenceID,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
+// Update the agent's settings that can be versioned per agent variant (see `AgentSettingName`).
+// Only the specified fields change; a null value clears one.
+//
+// A specified setting that is versioned on the agent is staged in the named variant, live once
+// the variant is published; the rest are updated on the agent directly. The variant rule of
+// `getVersionedSettings` applies to the specified settings (to all, when none is specified).
+// The response is what `getVersionedSettings` returns for the same variant; with none named,
+// versioned settings are omitted.
+//
+// <Note>**Required permission:** `edit:agents`</Note>
+func (c *Client) PatchVersionedSettings(
+	ctx context.Context,
+	// The ID of the organization.
+	organizationReferenceID string,
+	// The ID of the agent.
+	agentReferenceID string,
+	request *mavenagigo.VersionedAgentSettingsPatchRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.VersionedAgentSettings, error) {
+	response, err := c.WithRawResponse.PatchVersionedSettings(
+		ctx,
+		organizationReferenceID,
+		agentReferenceID,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
