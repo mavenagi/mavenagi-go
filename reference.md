@@ -346,6 +346,29 @@ A null value clears it back to undeclared.
     
 </dd>
 </dl>
+
+<dl>
+<dd>
+
+**functionBinding:** `*mavenagigo.FunctionVersionBinding` 
+
+The Function version to bind this action to. A null value unbinds it, so the app's
+own handler runs it again.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**userFormParameters:** `[]*mavenagigo.ActionParameter` 
+
+The parameters the action collects. A bound action's parameters must match its
+Function version's exactly, so moving to a version that declares different
+parameters sends them with `functionBinding` in the same request.
+    
+</dd>
+</dl>
 </dd>
 </dl>
 
@@ -2261,12 +2284,18 @@ client.Agents.Delete(
 <dl>
 <dd>
 
-Get the agent's settings that can be versioned per agent variant (see `AgentSettingName`).
+Get the agent's system fallback message and content-safety reply instructions.
 
-Name a variant exactly when a setting is versioned on the agent (listed in its
-`migrations.versionedEntityTypes`); otherwise it is a 400, with reason `VARIANT_REQUIRED` when no
-variant is named. Each versioned setting is returned as the variant sees it, its staged
-edit over its published snapshot; the rest as the agent holds them.
+Maven can turn on versioning for either setting. A versioned setting is listed in the
+agent's `migrations.versionedEntityTypes`, and its changes go through agent variants
+instead of applying to the agent directly.
+
+- If either setting is versioned, name a variant. Each versioned setting comes back as
+  that variant has it: its staged edit if there is one, otherwise what was last
+  published; a setting that isn't versioned comes back as the agent has it. Without a
+  variant, the request is rejected with reason `VARIANT_REQUIRED`.
+- If neither setting is versioned, don't name a variant. Both come back as the agent has
+  them. Naming a variant is a 400.
 
 <Note>**Required permission:** `read:agents`</Note>
 </dd>
@@ -2353,14 +2382,18 @@ client.Agents.GetVersionedSettings(
 <dl>
 <dd>
 
-Update the agent's settings that can be versioned per agent variant (see `AgentSettingName`).
-Only the specified fields change; a null value clears one.
+Update the agent's system fallback message and content-safety reply instructions. Only the
+fields you send change; send null to clear one.
 
-A specified setting that is versioned on the agent is staged in the named variant, live once
-the variant is published; the rest are updated on the agent directly. The variant rule of
-`getVersionedSettings` applies to the specified settings (to all, when none is specified).
-The response is what `getVersionedSettings` returns for the same variant; with none named,
-versioned settings are omitted.
+- A versioned setting (listed in `migrations.versionedEntityTypes`) is staged in the
+  variant you name, and goes live when that variant is published.
+- A setting that isn't versioned is updated on the agent right away.
+
+Name a variant if any setting you send is versioned (or, when you send none, if either
+is versioned), and don't name one otherwise, as for `getVersionedSettings`.
+
+Returns what `getVersionedSettings` returns for the same variant. Without a variant,
+versioned settings are left out of the response.
 
 <Note>**Required permission:** `edit:agents`</Note>
 </dd>
@@ -3092,8 +3125,12 @@ client.AppDirectory.Get(
 <dl>
 <dd>
 
-Installs the app on the agent, or updates settings for an existing installation. Re-runs the
-postInstall lifecycle hook on each call. Returns the app as `get` does once the install is
+Installs the app on the agent, or updates settings for an existing installation. Runs the
+app's preInstall hook first: the app may store different settings than the ones sent, or
+reject them with a 400. When the app names the rejected settings, the 400's `reason` is
+`INVALID_SETTINGS` and its `fieldErrors` name each one; otherwise it has no `reason`. If the app returned settings and the stored settings changed while
+the hook ran, answers 409; reload them and retry. Re-runs the postInstall lifecycle hook on
+each call. Returns the app as `get` does once the install is
 done, with its settings and post-install `instructions` filled in for the agent.
 
 The app may not work yet. Finish its setup as `get` describes: follow `instructions`, hand
@@ -3558,6 +3595,311 @@ client.AppSettings.Update(
 <dd>
 
 **request:** `map[string]any` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+## Apps
+<details><summary><code>client.Apps.CreateOrUpdate(request) -> *mavenagigo.AppResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Create an app your organization owns, or replace one it already owns: every field the request
+leaves out is cleared. To change only some fields, use `patch`. Send `categories`,
+`capabilities`, `links` and `settingsSchema` every time, as `[]` when the app has none.
+
+App IDs are unique across Maven, so an ID another organization uses, or a deleted app used, is a
+409. Requesting a permission you don't hold is a 403.
+
+A new app is in development: only your organization can see it in the app directory, and install
+it on its agents with the app directory's install (`POST /v1/directory/{appId}/install`). Its code
+runs as Functions, which you add with the Functions API. Making the app public, sharing it with
+other organizations, and setting its logo can't be done through this API.
+
+It can't change an app with a hosted deployment, made in App Studio, or an agent's own app (409),
+and it can't change the permissions of an app other organizations can install, because the change
+would reach them with no consent (409).
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.AppRequest{
+        ID: "order-lookup",
+        Name: "Order lookup",
+        ShortDescription: mavenagigo.String(
+            "Looks up an order's status.",
+        ),
+        Categories: []mavenagigo.AppCategory{
+            mavenagigo.AppCategoryCustomerSupport,
+        },
+        Capabilities: []mavenagigo.AppCapability{
+            mavenagigo.AppCapabilityActions,
+        },
+        Links: []*mavenagigo.Link{},
+        SettingsSchema: []*mavenagigo.SettingsSchemaEntry{
+            &mavenagigo.SettingsSchemaEntry{
+                Text: &mavenagigo.TextSettingsSchemaEntry{
+                    Key: "apiKey",
+                    DisplayName: "API key",
+                },
+            },
+        },
+        RequestedPermissions: []string{
+            "read:conversations",
+        },
+    }
+client.Apps.CreateOrUpdate(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.AppRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Apps.Patch(AppID, request) -> *mavenagigo.AppResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Change some fields of an app your organization owns. Fields the request leaves out keep their
+values. Set a text field to null to clear it; send `[]` to empty a list.
+
+An app your organization doesn't own, or that doesn't exist, is a 403. Requesting a permission
+you don't hold is a 403. It can't change an app with a hosted deployment, made in App Studio, or
+an agent's own app (409), and it can't change the permissions of an app other organizations can
+install, because the change would reach them with no consent (409).
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.AppPatchRequest{}
+client.Apps.Patch(
+        context.TODO(),
+        "appId",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**appID:** `string` — The ID of the app to change.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.AppPatchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Apps.Search(request) -> *mavenagigo.AppsSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search the apps your organization owns, newest first unless `sortDesc` is false, with how many
+agents each is installed on. Leaves out each agent's own app.
+
+<Note>**Required permission:** `read:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.AppsSearchRequest{}
+client.Apps.Search(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.AppsSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Apps.Delete(AppID) -> error</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Delete an app your organization owns. An app your organization doesn't own, or that doesn't exist,
+is a 403.
+
+An app that is still installed on any agent can't be deleted: uninstall it everywhere first, or
+the request fails with a 409. Its `installCount` says how many agents have it, and the app
+directory shows whether a given agent does; uninstall it from each with the app directory's
+uninstall (`DELETE /v1/directory/{appId}/install`). That includes agents in other organizations
+an app is public or shared with, which only those organizations can uninstall.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+client.Apps.Delete(
+        context.TODO(),
+        "appId",
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**appID:** `string` — The ID of the app to delete.
     
 </dd>
 </dl>
@@ -5275,6 +5617,17 @@ calling app.
     
 </dd>
 </dl>
+
+<dl>
+<dd>
+
+**functionBinding:** `*mavenagigo.FunctionVersionBinding` 
+
+The Function version to bind this kickoff to. A bound kickoff runs exactly this
+version. Omitting it keeps the kickoff's existing binding.
+    
+</dd>
+</dl>
 </dd>
 </dl>
 
@@ -5548,7 +5901,7 @@ Non-simulation conversations remain visible; they cannot be fully removed from t
 
 <Warning>This is a destructive operation and cannot be undone. <br/><br/>
 What is wiped: the conversation's `subject` and `analysis.agentResponse` are cleared, and `analysis.userRequest` is replaced with `reason`.
-Every message's text, from the user and the agent alike, is replaced with `reason`, and its attachments, follow-up questions, backend LLM prompt and history, the data actions returned, and action arguments are cleared.
+Every message's text, from the user and the agent alike, is replaced with `reason`, and its attachments and attachment warnings, follow-up questions, backend LLM prompt and history, the data actions returned, and action arguments are cleared.
 Evaluation results for the conversation are deleted, the payloads recorded on its trigger and action executions are cleared, and the message recorded on each of its Conversation Kickoff executions is cleared. <br/><br/>
 What is kept: the conversation's metadata, each message's charts, structured answer and app-supplied metadata, the conversation's intelligent field values, its feedback and events, and the users who took part. To wipe a user's data, use `DELETE /users/{userId}` or `DELETE /agentusers/{agentUserId}`.</Warning>
 
@@ -7138,7 +7491,7 @@ client.Events.Get(
 
 Export events to a CSV file.
 
-This will output a summary of each event that matches the supplied filter. Only the first 10,000 matching events can be exported: `(page + 1) * size` must not exceed 10,000, and a request beyond that is rejected with a 400. For most use cases it is recommended to use the search API instead and convert the JSON response to your desired format. The CSV format may change over time and should not be relied upon by code consumers.
+This will output a summary of each event that matches the supplied filter. Only the first 10,000 matching events can be exported: `(page + 1) * size` must not exceed 10,000, and a request beyond that is rejected with a 400. For most use cases it is recommended to use the search API instead and convert the JSON response to your desired format. The CSV format may change over time and should not be relied upon by code consumers. The CSV's `createdBy` column is the display name of the user the event is about, not the event's `createdBy`, which names who recorded it.
 
 <Note>**Required permission:** `read:events`</Note>
 </dd>
@@ -9027,6 +9380,17 @@ all conversations.
 <dd>
 
 **refreshFrequency:** `*mavenagigo.KnowledgeBaseRefreshFrequency` — How often the knowledge base should be refreshed.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**functionBindings:** `*mavenagigo.KnowledgeBaseFunctionBindings` 
+
+The Function versions that sync this knowledge base. A null value unbinds it, so the
+app's own handler syncs it again.
     
 </dd>
 </dl>
@@ -11037,6 +11401,17 @@ client.Triggers.PartialUpdate(
 <dd>
 
 **rateLimit:** `*mavenagigo.TriggerRateLimit` — Caps how often the trigger is delivered. Omitted leaves the rate limit alone; an explicit null removes it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**functionBinding:** `*mavenagigo.FunctionVersionBinding` 
+
+The Function version to bind this trigger to. A null value unbinds it, so the app's
+own handler runs it again.
     
 </dd>
 </dl>

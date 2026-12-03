@@ -11,9 +11,10 @@ import (
 )
 
 var (
-	createConversationKickoffRequestFieldKickoffID   = big.NewInt(1 << 0)
-	createConversationKickoffRequestFieldName        = big.NewInt(1 << 1)
-	createConversationKickoffRequestFieldDescription = big.NewInt(1 << 2)
+	createConversationKickoffRequestFieldKickoffID       = big.NewInt(1 << 0)
+	createConversationKickoffRequestFieldName            = big.NewInt(1 << 1)
+	createConversationKickoffRequestFieldDescription     = big.NewInt(1 << 2)
+	createConversationKickoffRequestFieldFunctionBinding = big.NewInt(1 << 3)
 )
 
 type CreateConversationKickoffRequest struct {
@@ -24,6 +25,9 @@ type CreateConversationKickoffRequest struct {
 	Name string `json:"name" url:"-"`
 	// What the kickoff does, shown to whoever manages the agent.
 	Description *string `json:"description,omitempty" url:"-"`
+	// The Function version to bind this kickoff to. A bound kickoff runs exactly this
+	// version. Omitting it keeps the kickoff's existing binding.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -57,19 +61,27 @@ func (c *CreateConversationKickoffRequest) SetDescription(description *string) {
 	c.require(createConversationKickoffRequestFieldDescription)
 }
 
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CreateConversationKickoffRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	c.FunctionBinding = functionBinding
+	c.require(createConversationKickoffRequestFieldFunctionBinding)
+}
+
 // A Conversation Kickoff installed on an agent: code that runs when a conversation is created,
 // before the agent produces its first reply.
 //
 // A kickoff has no settings of its own beyond the fields every capability has.
 var (
-	conversationKickoffFieldName        = big.NewInt(1 << 0)
-	conversationKickoffFieldDescription = big.NewInt(1 << 1)
-	conversationKickoffFieldCreatedAt   = big.NewInt(1 << 2)
-	conversationKickoffFieldUpdatedAt   = big.NewInt(1 << 3)
-	conversationKickoffFieldStatus      = big.NewInt(1 << 4)
-	conversationKickoffFieldCreatedBy   = big.NewInt(1 << 5)
-	conversationKickoffFieldUpdatedBy   = big.NewInt(1 << 6)
-	conversationKickoffFieldKickoffID   = big.NewInt(1 << 7)
+	conversationKickoffFieldName            = big.NewInt(1 << 0)
+	conversationKickoffFieldDescription     = big.NewInt(1 << 1)
+	conversationKickoffFieldCreatedAt       = big.NewInt(1 << 2)
+	conversationKickoffFieldUpdatedAt       = big.NewInt(1 << 3)
+	conversationKickoffFieldStatus          = big.NewInt(1 << 4)
+	conversationKickoffFieldCreatedBy       = big.NewInt(1 << 5)
+	conversationKickoffFieldUpdatedBy       = big.NewInt(1 << 6)
+	conversationKickoffFieldKickoffID       = big.NewInt(1 << 7)
+	conversationKickoffFieldFunctionBinding = big.NewInt(1 << 8)
 )
 
 type ConversationKickoff struct {
@@ -91,6 +103,8 @@ type ConversationKickoff struct {
 	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this Conversation Kickoff.
 	KickoffID *EntityID `json:"kickoffId" url:"kickoffId"`
+	// The Function version this kickoff runs. Absent when the app's own handler runs it.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -153,6 +167,13 @@ func (c *ConversationKickoff) GetKickoffID() *EntityID {
 		return nil
 	}
 	return c.KickoffID
+}
+
+func (c *ConversationKickoff) GetFunctionBinding() *FunctionVersionBinding {
+	if c == nil {
+		return nil
+	}
+	return c.FunctionBinding
 }
 
 func (c *ConversationKickoff) GetExtraProperties() map[string]interface{} {
@@ -220,6 +241,13 @@ func (c *ConversationKickoff) SetUpdatedBy(updatedBy *ChangeAuthor) {
 func (c *ConversationKickoff) SetKickoffID(kickoffID *EntityID) {
 	c.KickoffID = kickoffID
 	c.require(conversationKickoffFieldKickoffID)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationKickoff) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	c.FunctionBinding = functionBinding
+	c.require(conversationKickoffFieldFunctionBinding)
 }
 
 func (c *ConversationKickoff) UnmarshalJSON(data []byte) error {

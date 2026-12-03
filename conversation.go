@@ -275,8 +275,9 @@ type AskRequest struct {
 	// required to optional to support the non-user ask types — existing USER_MESSAGE callers
 	// are unaffected.)
 	Text *string `json:"text,omitempty" url:"text,omitempty"`
-	// The attachments to the message. Image attachments will be sent to the LLM as additional data.
-	// Non-image attachments can be stored and downloaded from the API but will not be sent to the LLM.
+	// The attachments to the message. Image and PDF attachments within the LLM's size limit are sent to the LLM as additional data.
+	// Other attachments can be stored and downloaded from the API but are not sent to the LLM.
+	// The bot message, as returned by `ask` or a conversation read, lists each attachment the LLM did not see in its `warnings`.
 	Attachments []*AttachmentRequest `json:"attachments,omitempty" url:"attachments,omitempty"`
 	// Transient data which the Maven platform will not persist. This data will only be forwarded to actions taken by this ask request. For example, one may put in user tokens as transient data.
 	TransientData map[string]string `json:"transientData,omitempty" url:"transientData,omitempty"`
@@ -526,8 +527,9 @@ type AskRequestBase struct {
 	// required to optional to support the non-user ask types — existing USER_MESSAGE callers
 	// are unaffected.)
 	Text *string `json:"text,omitempty" url:"text,omitempty"`
-	// The attachments to the message. Image attachments will be sent to the LLM as additional data.
-	// Non-image attachments can be stored and downloaded from the API but will not be sent to the LLM.
+	// The attachments to the message. Image and PDF attachments within the LLM's size limit are sent to the LLM as additional data.
+	// Other attachments can be stored and downloaded from the API but are not sent to the LLM.
+	// The bot message, as returned by `ask` or a conversation read, lists each attachment the LLM did not see in its `warnings`.
 	Attachments []*AttachmentRequest `json:"attachments,omitempty" url:"attachments,omitempty"`
 	// Transient data which the Maven platform will not persist. This data will only be forwarded to actions taken by this ask request. For example, one may put in user tokens as transient data.
 	TransientData map[string]string `json:"transientData,omitempty" url:"transientData,omitempty"`
@@ -759,8 +761,9 @@ type AskRequestFields struct {
 	// required to optional to support the non-user ask types — existing USER_MESSAGE callers
 	// are unaffected.)
 	Text *string `json:"text,omitempty" url:"text,omitempty"`
-	// The attachments to the message. Image attachments will be sent to the LLM as additional data.
-	// Non-image attachments can be stored and downloaded from the API but will not be sent to the LLM.
+	// The attachments to the message. Image and PDF attachments within the LLM's size limit are sent to the LLM as additional data.
+	// Other attachments can be stored and downloaded from the API but are not sent to the LLM.
+	// The bot message, as returned by `ask` or a conversation read, lists each attachment the LLM did not see in its `warnings`.
 	Attachments []*AttachmentRequest `json:"attachments,omitempty" url:"attachments,omitempty"`
 	// Transient data which the Maven platform will not persist. This data will only be forwarded to actions taken by this ask request. For example, one may put in user tokens as transient data.
 	TransientData map[string]string `json:"transientData,omitempty" url:"transientData,omitempty"`
@@ -2111,11 +2114,11 @@ type ConversationFilter struct {
 	// Superseded by `matchedCharterIds`. Segments are being phased out in favour of
 	// charter preconditions.
 	MatchedSegmentIDs []*EntityIDFilter `json:"matchedSegmentIds,omitempty" url:"matchedSegmentIds,omitempty"`
-	// Filter by the charters that any bot-response message on a conversation matched.
+	// Filter by the charters that any bot reply on a conversation matched, Copilot suggestions included.
 	// References without a matching charter for the calling agent contribute nothing
 	// to the filter — they neither error nor warn, they simply produce no matches.
 	MatchedCharterIDs []*EntityIDFilter `json:"matchedCharterIds,omitempty" url:"matchedCharterIds,omitempty"`
-	// Filter by whether any bot-response message in the conversation ran in charter mode.
+	// Filter by whether any bot reply in the conversation, Copilot suggestions included, ran in charter mode.
 	// Omit to match every conversation regardless of charter state.
 	AnyMsgCharterMode *bool `json:"anyMsgCharterMode,omitempty" url:"anyMsgCharterMode,omitempty"`
 	// Filter by inbox item IDs associated with the conversation
@@ -3960,8 +3963,9 @@ type DeliverAskRequest struct {
 	// required to optional to support the non-user ask types — existing USER_MESSAGE callers
 	// are unaffected.)
 	Text *string `json:"text,omitempty" url:"text,omitempty"`
-	// The attachments to the message. Image attachments will be sent to the LLM as additional data.
-	// Non-image attachments can be stored and downloaded from the API but will not be sent to the LLM.
+	// The attachments to the message. Image and PDF attachments within the LLM's size limit are sent to the LLM as additional data.
+	// Other attachments can be stored and downloaded from the API but are not sent to the LLM.
+	// The bot message, as returned by `ask` or a conversation read, lists each attachment the LLM did not see in its `warnings`.
 	Attachments []*AttachmentRequest `json:"attachments,omitempty" url:"attachments,omitempty"`
 	// Transient data which the Maven platform will not persist. This data will only be forwarded to actions taken by this ask request. For example, one may put in user tokens as transient data.
 	TransientData map[string]string `json:"transientData,omitempty" url:"transientData,omitempty"`
@@ -5370,7 +5374,7 @@ type SubmitActionFormRequest struct {
 	ActionFormID string `json:"actionFormId" url:"actionFormId"`
 	// Map of parameter IDs to values provided by the user. All required action fields must be provided.
 	Parameters map[string]*ActionFormRequestParamValue `json:"parameters" url:"parameters"`
-	// Transient data which the Maven platform will not persist. This data will only be forwarded to actions taken. For example, one may put in user tokens as transient data.
+	// Transient data which the Maven platform will not persist. It is forwarded to the submitted form's action and to any actions the agent runs in its response to the submission, whichever app owns each action. For example, one may put in user tokens as transient data.
 	TransientData map[string]string `json:"transientData,omitempty" url:"transientData,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

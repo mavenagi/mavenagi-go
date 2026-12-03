@@ -859,6 +859,7 @@ var (
 	capabilityExecutionBaseFieldExecutionMode    = big.NewInt(1 << 7)
 	capabilityExecutionBaseFieldSubjectID        = big.NewInt(1 << 8)
 	capabilityExecutionBaseFieldCreatedAt        = big.NewInt(1 << 9)
+	capabilityExecutionBaseFieldCreatedBy        = big.NewInt(1 << 10)
 )
 
 type CapabilityExecutionBase struct {
@@ -888,6 +889,11 @@ type CapabilityExecutionBase struct {
 	SubjectID *EntityID `json:"subjectId" url:"subjectId"`
 	// When the execution was recorded. Results are ordered by this field.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// Who the execution was recorded for. Event Triggers usually fire in the background, so
+	// most trigger executions read "Maven AGI" with no `actingAppId`; one recorded while
+	// handling a caller's request names that caller. Always absent on Conversation Kickoff
+	// executions, which record no author, and absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -964,6 +970,13 @@ func (c *CapabilityExecutionBase) GetCreatedAt() time.Time {
 		return time.Time{}
 	}
 	return c.CreatedAt
+}
+
+func (c *CapabilityExecutionBase) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
 }
 
 func (c *CapabilityExecutionBase) GetExtraProperties() map[string]interface{} {
@@ -1045,6 +1058,13 @@ func (c *CapabilityExecutionBase) SetSubjectID(subjectID *EntityID) {
 func (c *CapabilityExecutionBase) SetCreatedAt(createdAt time.Time) {
 	c.CreatedAt = createdAt
 	c.require(capabilityExecutionBaseFieldCreatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityExecutionBase) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(capabilityExecutionBaseFieldCreatedBy)
 }
 
 func (c *CapabilityExecutionBase) UnmarshalJSON(data []byte) error {
@@ -2426,6 +2446,7 @@ var (
 	conversationKickoffCapabilityExecutionFieldExecutionMode    = big.NewInt(1 << 7)
 	conversationKickoffCapabilityExecutionFieldSubjectID        = big.NewInt(1 << 8)
 	conversationKickoffCapabilityExecutionFieldCreatedAt        = big.NewInt(1 << 9)
+	conversationKickoffCapabilityExecutionFieldCreatedBy        = big.NewInt(1 << 10)
 )
 
 type ConversationKickoffCapabilityExecution struct {
@@ -2455,6 +2476,11 @@ type ConversationKickoffCapabilityExecution struct {
 	SubjectID *EntityID `json:"subjectId" url:"subjectId"`
 	// When the execution was recorded. Results are ordered by this field.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// Who the execution was recorded for. Event Triggers usually fire in the background, so
+	// most trigger executions read "Maven AGI" with no `actingAppId`; one recorded while
+	// handling a caller's request names that caller. Always absent on Conversation Kickoff
+	// executions, which record no author, and absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2531,6 +2557,13 @@ func (c *ConversationKickoffCapabilityExecution) GetCreatedAt() time.Time {
 		return time.Time{}
 	}
 	return c.CreatedAt
+}
+
+func (c *ConversationKickoffCapabilityExecution) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
 }
 
 func (c *ConversationKickoffCapabilityExecution) GetExtraProperties() map[string]interface{} {
@@ -2612,6 +2645,13 @@ func (c *ConversationKickoffCapabilityExecution) SetSubjectID(subjectID *EntityI
 func (c *ConversationKickoffCapabilityExecution) SetCreatedAt(createdAt time.Time) {
 	c.CreatedAt = createdAt
 	c.require(conversationKickoffCapabilityExecutionFieldCreatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationKickoffCapabilityExecution) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(conversationKickoffCapabilityExecutionFieldCreatedBy)
 }
 
 func (c *ConversationKickoffCapabilityExecution) UnmarshalJSON(data []byte) error {
@@ -2973,10 +3013,11 @@ var (
 	triggerCapabilityExecutionFieldExecutionMode    = big.NewInt(1 << 7)
 	triggerCapabilityExecutionFieldSubjectID        = big.NewInt(1 << 8)
 	triggerCapabilityExecutionFieldCreatedAt        = big.NewInt(1 << 9)
-	triggerCapabilityExecutionFieldEventType        = big.NewInt(1 << 10)
-	triggerCapabilityExecutionFieldRetryability     = big.NewInt(1 << 11)
-	triggerCapabilityExecutionFieldHTTPStatus       = big.NewInt(1 << 12)
-	triggerCapabilityExecutionFieldAttempt          = big.NewInt(1 << 13)
+	triggerCapabilityExecutionFieldCreatedBy        = big.NewInt(1 << 10)
+	triggerCapabilityExecutionFieldEventType        = big.NewInt(1 << 11)
+	triggerCapabilityExecutionFieldRetryability     = big.NewInt(1 << 12)
+	triggerCapabilityExecutionFieldHTTPStatus       = big.NewInt(1 << 13)
+	triggerCapabilityExecutionFieldAttempt          = big.NewInt(1 << 14)
 )
 
 type TriggerCapabilityExecution struct {
@@ -3006,6 +3047,11 @@ type TriggerCapabilityExecution struct {
 	SubjectID *EntityID `json:"subjectId" url:"subjectId"`
 	// When the execution was recorded. Results are ordered by this field.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
+	// Who the execution was recorded for. Event Triggers usually fire in the background, so
+	// most trigger executions read "Maven AGI" with no `actingAppId`; one recorded while
+	// handling a caller's request names that caller. Always absent on Conversation Kickoff
+	// executions, which record no author, and absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 	// The kind of event that caused this run.
 	EventType EventTriggerType `json:"eventType" url:"eventType"`
 	// How a failure should be treated. Present only on FAILED executions.
@@ -3092,6 +3138,13 @@ func (t *TriggerCapabilityExecution) GetCreatedAt() time.Time {
 		return time.Time{}
 	}
 	return t.CreatedAt
+}
+
+func (t *TriggerCapabilityExecution) GetCreatedBy() *ChangeAuthor {
+	if t == nil {
+		return nil
+	}
+	return t.CreatedBy
 }
 
 func (t *TriggerCapabilityExecution) GetEventType() EventTriggerType {
@@ -3201,6 +3254,13 @@ func (t *TriggerCapabilityExecution) SetSubjectID(subjectID *EntityID) {
 func (t *TriggerCapabilityExecution) SetCreatedAt(createdAt time.Time) {
 	t.CreatedAt = createdAt
 	t.require(triggerCapabilityExecutionFieldCreatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (t *TriggerCapabilityExecution) SetCreatedBy(createdBy *ChangeAuthor) {
+	t.CreatedBy = createdBy
+	t.require(triggerCapabilityExecutionFieldCreatedBy)
 }
 
 // SetEventType sets the EventType field and marks it as non-optional;

@@ -1557,6 +1557,7 @@ var (
 	agentVariantResponseFieldCreatedAt              = big.NewInt(1 << 7)
 	agentVariantResponseFieldCreatedBy              = big.NewInt(1 << 8)
 	agentVariantResponseFieldUpdatedAt              = big.NewInt(1 << 9)
+	agentVariantResponseFieldUpdatedBy              = big.NewInt(1 << 10)
 )
 
 type AgentVariantResponse struct {
@@ -1578,8 +1579,10 @@ type AgentVariantResponse struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// Who created the agent variant. Absent when no one was recorded. A deleted variant brought back by `createOrUpdate` keeps its original creator. A variant made by `commit` names whoever made the commit. An agent's first variant names whoever's request set up versioning for it, or reads "Anonymous" when background setup created it, so for an agent created before versioning it is not necessarily the agent's creator.
 	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
-	// The date and time the agent variant was last updated
+	// When the agent variant last changed. It moves when `createOrUpdate` or `patch` changes the variant's title, description, or status (archiving, unarchiving, or bringing back a deleted variant), when `delete` deletes it (including when it is a descendant of the deleted variant), and whenever `workingSetRevision` advances (a staged edit, an un-staged one, a discard, or a commit that clears its working set). A traffic change doesn't move it. A variant made by `commit` starts with its `createdAt`.
 	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// Who last changed the agent variant, as `updatedAt` dates it, so it also names whoever last staged, un-staged, or discarded an edit in the variant. A variant made by `commit` starts with whoever made the commit. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1656,6 +1659,13 @@ func (a *AgentVariantResponse) GetUpdatedAt() *time.Time {
 		return nil
 	}
 	return a.UpdatedAt
+}
+
+func (a *AgentVariantResponse) GetUpdatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.UpdatedBy
 }
 
 func (a *AgentVariantResponse) GetExtraProperties() map[string]interface{} {
@@ -1739,6 +1749,13 @@ func (a *AgentVariantResponse) SetUpdatedAt(updatedAt *time.Time) {
 	a.require(agentVariantResponseFieldUpdatedAt)
 }
 
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentVariantResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	a.UpdatedBy = updatedBy
+	a.require(agentVariantResponseFieldUpdatedBy)
+}
+
 func (a *AgentVariantResponse) UnmarshalJSON(data []byte) error {
 	type embed AgentVariantResponse
 	var unmarshaler = struct {
@@ -1801,8 +1818,9 @@ var (
 	agentVariantSearchResultFieldCreatedAt              = big.NewInt(1 << 7)
 	agentVariantSearchResultFieldCreatedBy              = big.NewInt(1 << 8)
 	agentVariantSearchResultFieldUpdatedAt              = big.NewInt(1 << 9)
-	agentVariantSearchResultFieldTraffic                = big.NewInt(1 << 10)
-	agentVariantSearchResultFieldStagedEditCount        = big.NewInt(1 << 11)
+	agentVariantSearchResultFieldUpdatedBy              = big.NewInt(1 << 10)
+	agentVariantSearchResultFieldTraffic                = big.NewInt(1 << 11)
+	agentVariantSearchResultFieldStagedEditCount        = big.NewInt(1 << 12)
 )
 
 type AgentVariantSearchResult struct {
@@ -1824,8 +1842,10 @@ type AgentVariantSearchResult struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// Who created the agent variant. Absent when no one was recorded. A deleted variant brought back by `createOrUpdate` keeps its original creator. A variant made by `commit` names whoever made the commit. An agent's first variant names whoever's request set up versioning for it, or reads "Anonymous" when background setup created it, so for an agent created before versioning it is not necessarily the agent's creator.
 	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
-	// The date and time the agent variant was last updated
+	// When the agent variant last changed. It moves when `createOrUpdate` or `patch` changes the variant's title, description, or status (archiving, unarchiving, or bringing back a deleted variant), when `delete` deletes it (including when it is a descendant of the deleted variant), and whenever `workingSetRevision` advances (a staged edit, an un-staged one, a discard, or a commit that clears its working set). A traffic change doesn't move it. A variant made by `commit` starts with its `createdAt`.
 	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// Who last changed the agent variant, as `updatedAt` dates it, so it also names whoever last staged, un-staged, or discarded an edit in the variant. A variant made by `commit` starts with whoever made the commit. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The variant's traffic in the agent's latest traffic configuration revision.
 	Traffic *AgentVariantTraffic `json:"traffic" url:"traffic"`
 	// The number of edits staged in the variant's working set. Includes staged deletions. Shown in Agent Designer as "Unpublished changes".
@@ -1906,6 +1926,13 @@ func (a *AgentVariantSearchResult) GetUpdatedAt() *time.Time {
 		return nil
 	}
 	return a.UpdatedAt
+}
+
+func (a *AgentVariantSearchResult) GetUpdatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.UpdatedBy
 }
 
 func (a *AgentVariantSearchResult) GetTraffic() *AgentVariantTraffic {
@@ -2001,6 +2028,13 @@ func (a *AgentVariantSearchResult) SetCreatedBy(createdBy *ChangeAuthor) {
 func (a *AgentVariantSearchResult) SetUpdatedAt(updatedAt *time.Time) {
 	a.UpdatedAt = updatedAt
 	a.require(agentVariantSearchResultFieldUpdatedAt)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentVariantSearchResult) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	a.UpdatedBy = updatedBy
+	a.require(agentVariantSearchResultFieldUpdatedBy)
 }
 
 // SetTraffic sets the Traffic field and marks it as non-optional;

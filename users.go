@@ -66,11 +66,13 @@ var (
 	agentUserFieldID                     = big.NewInt(1 << 0)
 	agentUserFieldCreatedAt              = big.NewInt(1 << 1)
 	agentUserFieldUpdatedAt              = big.NewInt(1 << 2)
-	agentUserFieldIdentifiers            = big.NewInt(1 << 3)
-	agentUserFieldDefaultName            = big.NewInt(1 << 4)
-	agentUserFieldUsers                  = big.NewInt(1 << 5)
-	agentUserFieldIntelligentFieldValues = big.NewInt(1 << 6)
-	agentUserFieldExecutionMode          = big.NewInt(1 << 7)
+	agentUserFieldCreatedBy              = big.NewInt(1 << 3)
+	agentUserFieldUpdatedBy              = big.NewInt(1 << 4)
+	agentUserFieldIdentifiers            = big.NewInt(1 << 5)
+	agentUserFieldDefaultName            = big.NewInt(1 << 6)
+	agentUserFieldUsers                  = big.NewInt(1 << 7)
+	agentUserFieldIntelligentFieldValues = big.NewInt(1 << 8)
+	agentUserFieldExecutionMode          = big.NewInt(1 << 9)
 )
 
 type AgentUser struct {
@@ -80,6 +82,15 @@ type AgentUser struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// The date and time the agent user was last updated
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who created the agent user: the caller of the first request that named one of its app users,
+	// either `users.createOrUpdate` or, for an anonymous user, a conversation, event, or feedback
+	// request naming a user Maven didn't know yet. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the agent user, as `updatedAt` dates it. A `users.createOrUpdate` that
+	// identifies a user who was anonymous changes it; a change to an app user's data or identifiers
+	// doesn't.
+	// Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// All identifiers for the agent user. This is a merged set of identifiers from the app created users.
 	Identifiers []*AppUserIdentifier `json:"identifiers" url:"identifiers"`
 	// A name for the agent user, if one can be determined.
@@ -119,6 +130,20 @@ func (a *AgentUser) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return a.UpdatedAt
+}
+
+func (a *AgentUser) GetCreatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.CreatedBy
+}
+
+func (a *AgentUser) GetUpdatedBy() *ChangeAuthor {
+	if a == nil {
+		return nil
+	}
+	return a.UpdatedBy
 }
 
 func (a *AgentUser) GetIdentifiers() []*AppUserIdentifier {
@@ -186,6 +211,20 @@ func (a *AgentUser) SetCreatedAt(createdAt time.Time) {
 func (a *AgentUser) SetUpdatedAt(updatedAt time.Time) {
 	a.UpdatedAt = updatedAt
 	a.require(agentUserFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentUser) SetCreatedBy(createdBy *ChangeAuthor) {
+	a.CreatedBy = createdBy
+	a.require(agentUserFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentUser) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	a.UpdatedBy = updatedBy
+	a.require(agentUserFieldUpdatedBy)
 }
 
 // SetIdentifiers sets the Identifiers field and marks it as non-optional;

@@ -97,6 +97,7 @@ var (
 	knowledgeBasePatchRequestFieldSegmentID          = big.NewInt(1 << 5)
 	knowledgeBasePatchRequestFieldSegmentIDs         = big.NewInt(1 << 6)
 	knowledgeBasePatchRequestFieldRefreshFrequency   = big.NewInt(1 << 7)
+	knowledgeBasePatchRequestFieldFunctionBindings   = big.NewInt(1 << 8)
 )
 
 type KnowledgeBasePatchRequest struct {
@@ -128,6 +129,9 @@ type KnowledgeBasePatchRequest struct {
 	SegmentIDs []*EntityID `json:"segmentIds,omitempty" url:"-"`
 	// How often the knowledge base should be refreshed.
 	RefreshFrequency *KnowledgeBaseRefreshFrequency `json:"refreshFrequency,omitempty" url:"-"`
+	// The Function versions that sync this knowledge base. A null value unbinds it, so the
+	// app's own handler syncs it again.
+	FunctionBindings *KnowledgeBaseFunctionBindings `json:"functionBindings,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -194,6 +198,13 @@ func (k *KnowledgeBasePatchRequest) SetSegmentIDs(segmentIDs []*EntityID) {
 func (k *KnowledgeBasePatchRequest) SetRefreshFrequency(refreshFrequency *KnowledgeBaseRefreshFrequency) {
 	k.RefreshFrequency = refreshFrequency
 	k.require(knowledgeBasePatchRequestFieldRefreshFrequency)
+}
+
+// SetFunctionBindings sets the FunctionBindings field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBasePatchRequest) SetFunctionBindings(functionBindings *KnowledgeBaseFunctionBindings) {
+	k.FunctionBindings = functionBindings
+	k.require(knowledgeBasePatchRequestFieldFunctionBindings)
 }
 
 var (
@@ -1622,6 +1633,7 @@ var (
 	knowledgeBaseResponseFieldURL                     = big.NewInt(1 << 16)
 	knowledgeBaseResponseFieldIndexingState           = big.NewInt(1 << 17)
 	knowledgeBaseResponseFieldProgress                = big.NewInt(1 << 18)
+	knowledgeBaseResponseFieldFunctionBindings        = big.NewInt(1 << 19)
 )
 
 type KnowledgeBaseResponse struct {
@@ -1674,6 +1686,8 @@ type KnowledgeBaseResponse struct {
 	// Refresh progress most recently reported by the app that owns this knowledge base.
 	// Only populated while the latest version is in progress - absent once it has completed.
 	Progress *KnowledgeBaseVersionProgress `json:"progress,omitempty" url:"progress,omitempty"`
+	// The Function versions that sync this knowledge base. Absent when the app's own handler syncs it.
+	FunctionBindings *KnowledgeBaseFunctionBindings `json:"functionBindings,omitempty" url:"functionBindings,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1813,6 +1827,13 @@ func (k *KnowledgeBaseResponse) GetProgress() *KnowledgeBaseVersionProgress {
 		return nil
 	}
 	return k.Progress
+}
+
+func (k *KnowledgeBaseResponse) GetFunctionBindings() *KnowledgeBaseFunctionBindings {
+	if k == nil {
+		return nil
+	}
+	return k.FunctionBindings
 }
 
 func (k *KnowledgeBaseResponse) GetExtraProperties() map[string]interface{} {
@@ -1957,6 +1978,13 @@ func (k *KnowledgeBaseResponse) SetIndexingState(indexingState *KnowledgeBaseInd
 func (k *KnowledgeBaseResponse) SetProgress(progress *KnowledgeBaseVersionProgress) {
 	k.Progress = progress
 	k.require(knowledgeBaseResponseFieldProgress)
+}
+
+// SetFunctionBindings sets the FunctionBindings field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBaseResponse) SetFunctionBindings(functionBindings *KnowledgeBaseFunctionBindings) {
+	k.FunctionBindings = functionBindings
+	k.require(knowledgeBaseResponseFieldFunctionBindings)
 }
 
 func (k *KnowledgeBaseResponse) UnmarshalJSON(data []byte) error {

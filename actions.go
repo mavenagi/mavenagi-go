@@ -41,6 +41,8 @@ var (
 	actionPatchRequestFieldLlmInclusionStatus = big.NewInt(1 << 2)
 	actionPatchRequestFieldSegmentID          = big.NewInt(1 << 3)
 	actionPatchRequestFieldSideEffects        = big.NewInt(1 << 4)
+	actionPatchRequestFieldFunctionBinding    = big.NewInt(1 << 5)
+	actionPatchRequestFieldUserFormParameters = big.NewInt(1 << 6)
 )
 
 type ActionPatchRequest struct {
@@ -58,6 +60,13 @@ type ActionPatchRequest struct {
 	// Whether executing this action causes side effects.
 	// A null value clears it back to undeclared.
 	SideEffects *SideEffects `json:"sideEffects,omitempty" url:"-"`
+	// The Function version to bind this action to. A null value unbinds it, so the app's
+	// own handler runs it again.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
+	// The parameters the action collects. A bound action's parameters must match its
+	// Function version's exactly, so moving to a version that declares different
+	// parameters sends them with `functionBinding` in the same request.
+	UserFormParameters []*ActionParameter `json:"userFormParameters,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -103,6 +112,20 @@ func (a *ActionPatchRequest) SetSegmentID(segmentID *EntityID) {
 func (a *ActionPatchRequest) SetSideEffects(sideEffects *SideEffects) {
 	a.SideEffects = sideEffects
 	a.require(actionPatchRequestFieldSideEffects)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionPatchRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	a.FunctionBinding = functionBinding
+	a.require(actionPatchRequestFieldFunctionBinding)
+}
+
+// SetUserFormParameters sets the UserFormParameters field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionPatchRequest) SetUserFormParameters(userFormParameters []*ActionParameter) {
+	a.UserFormParameters = userFormParameters
+	a.require(actionPatchRequestFieldUserFormParameters)
 }
 
 type ActionField string
@@ -293,6 +316,7 @@ var (
 	actionRequestFieldName                    = big.NewInt(1 << 6)
 	actionRequestFieldDescription             = big.NewInt(1 << 7)
 	actionRequestFieldActionID                = big.NewInt(1 << 8)
+	actionRequestFieldFunctionBinding         = big.NewInt(1 << 9)
 )
 
 type ActionRequest struct {
@@ -319,6 +343,9 @@ type ActionRequest struct {
 	Description string `json:"description" url:"description"`
 	// ID that uniquely identifies this action
 	ActionID *EntityIDBase `json:"actionId" url:"actionId"`
+	// The Function version to bind this action to. A bound action runs exactly this version.
+	// Omitting it keeps the action's existing binding.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -388,6 +415,13 @@ func (a *ActionRequest) GetActionID() *EntityIDBase {
 		return nil
 	}
 	return a.ActionID
+}
+
+func (a *ActionRequest) GetFunctionBinding() *FunctionVersionBinding {
+	if a == nil {
+		return nil
+	}
+	return a.FunctionBinding
 }
 
 func (a *ActionRequest) GetExtraProperties() map[string]interface{} {
@@ -462,6 +496,13 @@ func (a *ActionRequest) SetDescription(description string) {
 func (a *ActionRequest) SetActionID(actionID *EntityIDBase) {
 	a.ActionID = actionID
 	a.require(actionRequestFieldActionID)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	a.FunctionBinding = functionBinding
+	a.require(actionRequestFieldFunctionBinding)
 }
 
 func (a *ActionRequest) UnmarshalJSON(data []byte) error {

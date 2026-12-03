@@ -1523,11 +1523,12 @@ var (
 	actionResponseFieldCreatedBy               = big.NewInt(1 << 11)
 	actionResponseFieldUpdatedBy               = big.NewInt(1 << 12)
 	actionResponseFieldActionID                = big.NewInt(1 << 13)
-	actionResponseFieldInstructions            = big.NewInt(1 << 14)
-	actionResponseFieldLlmInclusionStatus      = big.NewInt(1 << 15)
-	actionResponseFieldSegmentID               = big.NewInt(1 << 16)
-	actionResponseFieldPreconditionExplanation = big.NewInt(1 << 17)
-	actionResponseFieldDeleted                 = big.NewInt(1 << 18)
+	actionResponseFieldFunctionBinding         = big.NewInt(1 << 14)
+	actionResponseFieldInstructions            = big.NewInt(1 << 15)
+	actionResponseFieldLlmInclusionStatus      = big.NewInt(1 << 16)
+	actionResponseFieldSegmentID               = big.NewInt(1 << 17)
+	actionResponseFieldPreconditionExplanation = big.NewInt(1 << 18)
+	actionResponseFieldDeleted                 = big.NewInt(1 << 19)
 )
 
 type ActionResponse struct {
@@ -1566,6 +1567,8 @@ type ActionResponse struct {
 	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this action
 	ActionID *EntityID `json:"actionId" url:"actionId"`
+	// The Function version this action runs. Absent when the app's own handler runs it.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 	// The instructions given to the LLM when determining whether to execute the action.
 	// This field defaults to the `description` field if not provided. Use the `patch` API to update.
 	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
@@ -1691,6 +1694,13 @@ func (a *ActionResponse) GetActionID() *EntityID {
 		return nil
 	}
 	return a.ActionID
+}
+
+func (a *ActionResponse) GetFunctionBinding() *FunctionVersionBinding {
+	if a == nil {
+		return nil
+	}
+	return a.FunctionBinding
 }
 
 func (a *ActionResponse) GetInstructions() *string {
@@ -1835,6 +1845,13 @@ func (a *ActionResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
 func (a *ActionResponse) SetActionID(actionID *EntityID) {
 	a.ActionID = actionID
 	a.require(actionResponseFieldActionID)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionResponse) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	a.FunctionBinding = functionBinding
+	a.require(actionResponseFieldFunctionBinding)
 }
 
 // SetInstructions sets the Instructions field and marks it as non-optional;
@@ -3212,6 +3229,161 @@ func (a AskType) Ptr() *AskType {
 	return &a
 }
 
+// Why an attachment was not sent to the model.
+//
+// * `UNSUPPORTED_TYPE`: The model only reads images and PDFs. The attachment is still stored and can be downloaded.
+// * `TOO_LARGE`: The attachment is larger than the LLM's size limit.
+type AttachmentNotSentToModelReason string
+
+const (
+	AttachmentNotSentToModelReasonUnsupportedType AttachmentNotSentToModelReason = "UNSUPPORTED_TYPE"
+	AttachmentNotSentToModelReasonTooLarge        AttachmentNotSentToModelReason = "TOO_LARGE"
+)
+
+func NewAttachmentNotSentToModelReasonFromString(s string) (AttachmentNotSentToModelReason, error) {
+	switch s {
+	case "UNSUPPORTED_TYPE":
+		return AttachmentNotSentToModelReasonUnsupportedType, nil
+	case "TOO_LARGE":
+		return AttachmentNotSentToModelReasonTooLarge, nil
+	}
+	var t AttachmentNotSentToModelReason
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (a AttachmentNotSentToModelReason) Ptr() *AttachmentNotSentToModelReason {
+	return &a
+}
+
+var (
+	attachmentNotSentToModelWarningFieldReason         = big.NewInt(1 << 0)
+	attachmentNotSentToModelWarningFieldAttachmentType = big.NewInt(1 << 1)
+	attachmentNotSentToModelWarningFieldAttachmentName = big.NewInt(1 << 2)
+	attachmentNotSentToModelWarningFieldSizeBytes      = big.NewInt(1 << 3)
+)
+
+type AttachmentNotSentToModelWarning struct {
+	Reason AttachmentNotSentToModelReason `json:"reason" url:"reason"`
+	// The mime-type of the attachment.
+	AttachmentType string `json:"attachmentType" url:"attachmentType"`
+	// The name the attachment was uploaded with, if any.
+	AttachmentName *string `json:"attachmentName,omitempty" url:"attachmentName,omitempty"`
+	// The size of the attachment in bytes, when known.
+	SizeBytes *int64 `json:"sizeBytes,omitempty" url:"sizeBytes,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AttachmentNotSentToModelWarning) GetReason() AttachmentNotSentToModelReason {
+	if a == nil {
+		return ""
+	}
+	return a.Reason
+}
+
+func (a *AttachmentNotSentToModelWarning) GetAttachmentType() string {
+	if a == nil {
+		return ""
+	}
+	return a.AttachmentType
+}
+
+func (a *AttachmentNotSentToModelWarning) GetAttachmentName() *string {
+	if a == nil {
+		return nil
+	}
+	return a.AttachmentName
+}
+
+func (a *AttachmentNotSentToModelWarning) GetSizeBytes() *int64 {
+	if a == nil {
+		return nil
+	}
+	return a.SizeBytes
+}
+
+func (a *AttachmentNotSentToModelWarning) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AttachmentNotSentToModelWarning) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetReason sets the Reason field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AttachmentNotSentToModelWarning) SetReason(reason AttachmentNotSentToModelReason) {
+	a.Reason = reason
+	a.require(attachmentNotSentToModelWarningFieldReason)
+}
+
+// SetAttachmentType sets the AttachmentType field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AttachmentNotSentToModelWarning) SetAttachmentType(attachmentType string) {
+	a.AttachmentType = attachmentType
+	a.require(attachmentNotSentToModelWarningFieldAttachmentType)
+}
+
+// SetAttachmentName sets the AttachmentName field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AttachmentNotSentToModelWarning) SetAttachmentName(attachmentName *string) {
+	a.AttachmentName = attachmentName
+	a.require(attachmentNotSentToModelWarningFieldAttachmentName)
+}
+
+// SetSizeBytes sets the SizeBytes field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AttachmentNotSentToModelWarning) SetSizeBytes(sizeBytes *int64) {
+	a.SizeBytes = sizeBytes
+	a.require(attachmentNotSentToModelWarningFieldSizeBytes)
+}
+
+func (a *AttachmentNotSentToModelWarning) UnmarshalJSON(data []byte) error {
+	type unmarshaler AttachmentNotSentToModelWarning
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AttachmentNotSentToModelWarning(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AttachmentNotSentToModelWarning) MarshalJSON() ([]byte, error) {
+	type embed AttachmentNotSentToModelWarning
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AttachmentNotSentToModelWarning) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
 // Attachments can be created either with inline data (up to 5MB) using the `content` field or by
 // referencing an asynchronously uploaded asset using the `assetId` field.
 //
@@ -3820,20 +3992,22 @@ var (
 	baseConversationResponseFieldURL               = big.NewInt(1 << 2)
 	baseConversationResponseFieldCreatedAt         = big.NewInt(1 << 3)
 	baseConversationResponseFieldUpdatedAt         = big.NewInt(1 << 4)
-	baseConversationResponseFieldTags              = big.NewInt(1 << 5)
-	baseConversationResponseFieldMetadata          = big.NewInt(1 << 6)
-	baseConversationResponseFieldAllMetadata       = big.NewInt(1 << 7)
-	baseConversationResponseFieldConversationID    = big.NewInt(1 << 8)
-	baseConversationResponseFieldAnalysis          = big.NewInt(1 << 9)
-	baseConversationResponseFieldSummary           = big.NewInt(1 << 10)
-	baseConversationResponseFieldDeleted           = big.NewInt(1 << 11)
-	baseConversationResponseFieldOpen              = big.NewInt(1 << 12)
-	baseConversationResponseFieldLlmEnabled        = big.NewInt(1 << 13)
-	baseConversationResponseFieldSimulationContext = big.NewInt(1 << 14)
-	baseConversationResponseFieldExecutionMode     = big.NewInt(1 << 15)
-	baseConversationResponseFieldRelatedEntities   = big.NewInt(1 << 16)
-	baseConversationResponseFieldConversationMode  = big.NewInt(1 << 17)
-	baseConversationResponseFieldVariantID         = big.NewInt(1 << 18)
+	baseConversationResponseFieldCreatedBy         = big.NewInt(1 << 5)
+	baseConversationResponseFieldUpdatedBy         = big.NewInt(1 << 6)
+	baseConversationResponseFieldTags              = big.NewInt(1 << 7)
+	baseConversationResponseFieldMetadata          = big.NewInt(1 << 8)
+	baseConversationResponseFieldAllMetadata       = big.NewInt(1 << 9)
+	baseConversationResponseFieldConversationID    = big.NewInt(1 << 10)
+	baseConversationResponseFieldAnalysis          = big.NewInt(1 << 11)
+	baseConversationResponseFieldSummary           = big.NewInt(1 << 12)
+	baseConversationResponseFieldDeleted           = big.NewInt(1 << 13)
+	baseConversationResponseFieldOpen              = big.NewInt(1 << 14)
+	baseConversationResponseFieldLlmEnabled        = big.NewInt(1 << 15)
+	baseConversationResponseFieldSimulationContext = big.NewInt(1 << 16)
+	baseConversationResponseFieldExecutionMode     = big.NewInt(1 << 17)
+	baseConversationResponseFieldRelatedEntities   = big.NewInt(1 << 18)
+	baseConversationResponseFieldConversationMode  = big.NewInt(1 << 19)
+	baseConversationResponseFieldVariantID         = big.NewInt(1 << 20)
 )
 
 type BaseConversationResponse struct {
@@ -3847,6 +4021,10 @@ type BaseConversationResponse struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// The date and time the conversation was last updated
 	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// The caller whose request started the conversation. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the conversation, as `updatedAt` dates it. Maven's own background work on the conversation, such as categorizing it or detecting its language, counts as a change and reads "Maven AGI" with no `actingAppId`, so this often names Maven rather than the last caller. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The tags of the conversation. Used for filtering in Agent Designer.
 	Tags []string `json:"tags,omitempty" url:"tags,omitempty"`
 	// The metadata of the conversation supplied by the app which created the conversation.
@@ -3929,6 +4107,20 @@ func (b *BaseConversationResponse) GetUpdatedAt() *time.Time {
 		return nil
 	}
 	return b.UpdatedAt
+}
+
+func (b *BaseConversationResponse) GetCreatedBy() *ChangeAuthor {
+	if b == nil {
+		return nil
+	}
+	return b.CreatedBy
+}
+
+func (b *BaseConversationResponse) GetUpdatedBy() *ChangeAuthor {
+	if b == nil {
+		return nil
+	}
+	return b.UpdatedBy
 }
 
 func (b *BaseConversationResponse) GetTags() []string {
@@ -4073,6 +4265,20 @@ func (b *BaseConversationResponse) SetCreatedAt(createdAt *time.Time) {
 func (b *BaseConversationResponse) SetUpdatedAt(updatedAt *time.Time) {
 	b.UpdatedAt = updatedAt
 	b.require(baseConversationResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseConversationResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	b.CreatedBy = createdBy
+	b.require(baseConversationResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseConversationResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	b.UpdatedBy = updatedBy
+	b.require(baseConversationResponseFieldUpdatedBy)
 }
 
 // SetTags sets the Tags field and marks it as non-optional;
@@ -6988,6 +7194,9 @@ var (
 	botMessageFieldStatus                = big.NewInt(1 << 7)
 	botMessageFieldLogic                 = big.NewInt(1 << 8)
 	botMessageFieldStatusReason          = big.NewInt(1 << 9)
+	botMessageFieldWarnings              = big.NewInt(1 << 10)
+	botMessageFieldCreatedBy             = big.NewInt(1 << 11)
+	botMessageFieldUpdatedBy             = big.NewInt(1 << 12)
 )
 
 type BotMessage struct {
@@ -7013,6 +7222,13 @@ type BotMessage struct {
 	// Why the agent could not answer. Present only when `status` is `REJECTED` or `FAILED`, and absent for every other status.
 	// A `FAILED` message without a reason failed for some other cause, such as the model returning no answer.
 	StatusReason *BotMessageStatusReason `json:"statusReason,omitempty" url:"statusReason,omitempty"`
+	// Problems the agent ran into while generating this response that did not stop it from answering,
+	// such as a user attachment the model could not read. Empty or absent when there were none.
+	Warnings []*BotMessageWarning `json:"warnings,omitempty" url:"warnings,omitempty"`
+	// Whoever's request produced this message, such as the app or person that called `ask`, rather than the agent that wrote the reply. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed this message. Saving more of a streamed reply's text can move `updatedAt` without changing it. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -7089,6 +7305,27 @@ func (b *BotMessage) GetStatusReason() *BotMessageStatusReason {
 		return nil
 	}
 	return b.StatusReason
+}
+
+func (b *BotMessage) GetWarnings() []*BotMessageWarning {
+	if b == nil {
+		return nil
+	}
+	return b.Warnings
+}
+
+func (b *BotMessage) GetCreatedBy() *ChangeAuthor {
+	if b == nil {
+		return nil
+	}
+	return b.CreatedBy
+}
+
+func (b *BotMessage) GetUpdatedBy() *ChangeAuthor {
+	if b == nil {
+		return nil
+	}
+	return b.UpdatedBy
 }
 
 func (b *BotMessage) GetExtraProperties() map[string]interface{} {
@@ -7172,6 +7409,27 @@ func (b *BotMessage) SetStatusReason(statusReason *BotMessageStatusReason) {
 	b.require(botMessageFieldStatusReason)
 }
 
+// SetWarnings sets the Warnings field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotMessage) SetWarnings(warnings []*BotMessageWarning) {
+	b.Warnings = warnings
+	b.require(botMessageFieldWarnings)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotMessage) SetCreatedBy(createdBy *ChangeAuthor) {
+	b.CreatedBy = createdBy
+	b.require(botMessageFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotMessage) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	b.UpdatedBy = updatedBy
+	b.require(botMessageFieldUpdatedBy)
+}
+
 func (b *BotMessage) UnmarshalJSON(data []byte) error {
 	type embed BotMessage
 	var unmarshaler = struct {
@@ -7251,6 +7509,101 @@ func NewBotMessageStatusReasonFromString(s string) (BotMessageStatusReason, erro
 
 func (b BotMessageStatusReason) Ptr() *BotMessageStatusReason {
 	return &b
+}
+
+// Something the agent could not use while generating a response. More warning types may be added.
+type BotMessageWarning struct {
+	Type string
+	// An attachment on the user's message was left out of the prompt, so the model did not see it.
+	AttachmentNotSentToModel *AttachmentNotSentToModelWarning
+}
+
+func (b *BotMessageWarning) GetType() string {
+	if b == nil {
+		return ""
+	}
+	return b.Type
+}
+
+func (b *BotMessageWarning) GetAttachmentNotSentToModel() *AttachmentNotSentToModelWarning {
+	if b == nil {
+		return nil
+	}
+	return b.AttachmentNotSentToModel
+}
+
+func (b *BotMessageWarning) UnmarshalJSON(data []byte) error {
+	var unmarshaler struct {
+		Type string `json:"type"`
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	b.Type = unmarshaler.Type
+	if unmarshaler.Type == "" {
+		return fmt.Errorf("%T did not include discriminant type", b)
+	}
+	switch unmarshaler.Type {
+	case "attachmentNotSentToModel":
+		value := new(AttachmentNotSentToModelWarning)
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		b.AttachmentNotSentToModel = value
+	}
+	return nil
+}
+
+func (b BotMessageWarning) MarshalJSON() ([]byte, error) {
+	if err := b.validate(); err != nil {
+		return nil, err
+	}
+	if b.AttachmentNotSentToModel != nil {
+		return internal.MarshalJSONWithExtraProperty(b.AttachmentNotSentToModel, "type", "attachmentNotSentToModel")
+	}
+	return nil, fmt.Errorf("type %T does not define a non-empty union type", b)
+}
+
+type BotMessageWarningVisitor interface {
+	VisitAttachmentNotSentToModel(*AttachmentNotSentToModelWarning) error
+}
+
+func (b *BotMessageWarning) Accept(visitor BotMessageWarningVisitor) error {
+	if b.AttachmentNotSentToModel != nil {
+		return visitor.VisitAttachmentNotSentToModel(b.AttachmentNotSentToModel)
+	}
+	return fmt.Errorf("type %T does not define a non-empty union type", b)
+}
+
+func (b *BotMessageWarning) validate() error {
+	if b == nil {
+		return fmt.Errorf("type %T is nil", b)
+	}
+	var fields []string
+	if b.AttachmentNotSentToModel != nil {
+		fields = append(fields, "attachmentNotSentToModel")
+	}
+	if len(fields) == 0 {
+		if b.Type != "" {
+			return fmt.Errorf("type %T defines a discriminant set to %q but the field is not set", b, b.Type)
+		}
+		return fmt.Errorf("type %T is empty", b)
+	}
+	if len(fields) > 1 {
+		return fmt.Errorf("type %T defines values for %s, but only one value is allowed", b, fields)
+	}
+	if b.Type != "" {
+		field := fields[0]
+		if b.Type != field {
+			return fmt.Errorf(
+				"type %T defines a discriminant set to %q, but it does not match the %T field; either remove or update the discriminant to match",
+				b,
+				b.Type,
+				b,
+			)
+		}
+	}
+	return nil
 }
 
 // This response should be rendered as a single button that starts an OAuth authorization flow.
@@ -8279,7 +8632,7 @@ type ChangeAuthor struct {
 	// fall back to `name` then. Absent when no person was recorded: an app that acted for no one, a
 	// change made with no signed-in caller, and older changes.
 	MavenUserID *LeveledEntityID `json:"mavenUserId,omitempty" url:"mavenUserId,omitempty"`
-	// Who made the change, as their name read at the time; it does not change if they rename later. When an app acted for a person signed in to Maven, their name (absent if they have no name on record). When an app acted for no person, the app's ID. Changes recorded before people were tracked usually name the app. A change made with no signed-in caller, such as background setup work, reads "Anonymous", and some older changes name a dashboard user.
+	// Who made the change, as their name read at the time; it does not change if they rename later. When an app acted for a person signed in to Maven, their name (absent if they have no name on record). When an app acted for no person, the app's ID. Changes recorded before people were tracked usually name the app. Work Maven ran on its own, such as analyzing a conversation in the background, reads "Maven AGI" with no `actingAppId`. A change made with no signed-in caller reads "Anonymous", and some older changes name a dashboard user.
 	Name *string `json:"name,omitempty" url:"name,omitempty"`
 	// The ID of the app that made the change. Absent when no app made it, such as a change with no signed-in caller, and for older changes where no app was recorded.
 	ActingAppID *string `json:"actingAppId,omitempty" url:"actingAppId,omitempty"`
@@ -11022,20 +11375,22 @@ var (
 	conversationPreviewFieldURL               = big.NewInt(1 << 2)
 	conversationPreviewFieldCreatedAt         = big.NewInt(1 << 3)
 	conversationPreviewFieldUpdatedAt         = big.NewInt(1 << 4)
-	conversationPreviewFieldTags              = big.NewInt(1 << 5)
-	conversationPreviewFieldMetadata          = big.NewInt(1 << 6)
-	conversationPreviewFieldAllMetadata       = big.NewInt(1 << 7)
-	conversationPreviewFieldConversationID    = big.NewInt(1 << 8)
-	conversationPreviewFieldAnalysis          = big.NewInt(1 << 9)
-	conversationPreviewFieldSummary           = big.NewInt(1 << 10)
-	conversationPreviewFieldDeleted           = big.NewInt(1 << 11)
-	conversationPreviewFieldOpen              = big.NewInt(1 << 12)
-	conversationPreviewFieldLlmEnabled        = big.NewInt(1 << 13)
-	conversationPreviewFieldSimulationContext = big.NewInt(1 << 14)
-	conversationPreviewFieldExecutionMode     = big.NewInt(1 << 15)
-	conversationPreviewFieldRelatedEntities   = big.NewInt(1 << 16)
-	conversationPreviewFieldConversationMode  = big.NewInt(1 << 17)
-	conversationPreviewFieldVariantID         = big.NewInt(1 << 18)
+	conversationPreviewFieldCreatedBy         = big.NewInt(1 << 5)
+	conversationPreviewFieldUpdatedBy         = big.NewInt(1 << 6)
+	conversationPreviewFieldTags              = big.NewInt(1 << 7)
+	conversationPreviewFieldMetadata          = big.NewInt(1 << 8)
+	conversationPreviewFieldAllMetadata       = big.NewInt(1 << 9)
+	conversationPreviewFieldConversationID    = big.NewInt(1 << 10)
+	conversationPreviewFieldAnalysis          = big.NewInt(1 << 11)
+	conversationPreviewFieldSummary           = big.NewInt(1 << 12)
+	conversationPreviewFieldDeleted           = big.NewInt(1 << 13)
+	conversationPreviewFieldOpen              = big.NewInt(1 << 14)
+	conversationPreviewFieldLlmEnabled        = big.NewInt(1 << 15)
+	conversationPreviewFieldSimulationContext = big.NewInt(1 << 16)
+	conversationPreviewFieldExecutionMode     = big.NewInt(1 << 17)
+	conversationPreviewFieldRelatedEntities   = big.NewInt(1 << 18)
+	conversationPreviewFieldConversationMode  = big.NewInt(1 << 19)
+	conversationPreviewFieldVariantID         = big.NewInt(1 << 20)
 )
 
 type ConversationPreview struct {
@@ -11049,6 +11404,10 @@ type ConversationPreview struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// The date and time the conversation was last updated
 	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// The caller whose request started the conversation. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the conversation, as `updatedAt` dates it. Maven's own background work on the conversation, such as categorizing it or detecting its language, counts as a change and reads "Maven AGI" with no `actingAppId`, so this often names Maven rather than the last caller. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The tags of the conversation. Used for filtering in Agent Designer.
 	Tags []string `json:"tags,omitempty" url:"tags,omitempty"`
 	// The metadata of the conversation supplied by the app which created the conversation.
@@ -11131,6 +11490,20 @@ func (c *ConversationPreview) GetUpdatedAt() *time.Time {
 		return nil
 	}
 	return c.UpdatedAt
+}
+
+func (c *ConversationPreview) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *ConversationPreview) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *ConversationPreview) GetTags() []string {
@@ -11275,6 +11648,20 @@ func (c *ConversationPreview) SetCreatedAt(createdAt *time.Time) {
 func (c *ConversationPreview) SetUpdatedAt(updatedAt *time.Time) {
 	c.UpdatedAt = updatedAt
 	c.require(conversationPreviewFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationPreview) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(conversationPreviewFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationPreview) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(conversationPreviewFieldUpdatedBy)
 }
 
 // SetTags sets the Tags field and marks it as non-optional;
@@ -11432,23 +11819,25 @@ var (
 	conversationResponseFieldURL               = big.NewInt(1 << 2)
 	conversationResponseFieldCreatedAt         = big.NewInt(1 << 3)
 	conversationResponseFieldUpdatedAt         = big.NewInt(1 << 4)
-	conversationResponseFieldTags              = big.NewInt(1 << 5)
-	conversationResponseFieldMetadata          = big.NewInt(1 << 6)
-	conversationResponseFieldAllMetadata       = big.NewInt(1 << 7)
-	conversationResponseFieldConversationID    = big.NewInt(1 << 8)
-	conversationResponseFieldAnalysis          = big.NewInt(1 << 9)
-	conversationResponseFieldSummary           = big.NewInt(1 << 10)
-	conversationResponseFieldDeleted           = big.NewInt(1 << 11)
-	conversationResponseFieldOpen              = big.NewInt(1 << 12)
-	conversationResponseFieldLlmEnabled        = big.NewInt(1 << 13)
-	conversationResponseFieldSimulationContext = big.NewInt(1 << 14)
-	conversationResponseFieldExecutionMode     = big.NewInt(1 << 15)
-	conversationResponseFieldRelatedEntities   = big.NewInt(1 << 16)
-	conversationResponseFieldConversationMode  = big.NewInt(1 << 17)
-	conversationResponseFieldVariantID         = big.NewInt(1 << 18)
-	conversationResponseFieldMessages          = big.NewInt(1 << 19)
-	conversationResponseFieldAttachments       = big.NewInt(1 << 20)
-	conversationResponseFieldAudience          = big.NewInt(1 << 21)
+	conversationResponseFieldCreatedBy         = big.NewInt(1 << 5)
+	conversationResponseFieldUpdatedBy         = big.NewInt(1 << 6)
+	conversationResponseFieldTags              = big.NewInt(1 << 7)
+	conversationResponseFieldMetadata          = big.NewInt(1 << 8)
+	conversationResponseFieldAllMetadata       = big.NewInt(1 << 9)
+	conversationResponseFieldConversationID    = big.NewInt(1 << 10)
+	conversationResponseFieldAnalysis          = big.NewInt(1 << 11)
+	conversationResponseFieldSummary           = big.NewInt(1 << 12)
+	conversationResponseFieldDeleted           = big.NewInt(1 << 13)
+	conversationResponseFieldOpen              = big.NewInt(1 << 14)
+	conversationResponseFieldLlmEnabled        = big.NewInt(1 << 15)
+	conversationResponseFieldSimulationContext = big.NewInt(1 << 16)
+	conversationResponseFieldExecutionMode     = big.NewInt(1 << 17)
+	conversationResponseFieldRelatedEntities   = big.NewInt(1 << 18)
+	conversationResponseFieldConversationMode  = big.NewInt(1 << 19)
+	conversationResponseFieldVariantID         = big.NewInt(1 << 20)
+	conversationResponseFieldMessages          = big.NewInt(1 << 21)
+	conversationResponseFieldAttachments       = big.NewInt(1 << 22)
+	conversationResponseFieldAudience          = big.NewInt(1 << 23)
 )
 
 type ConversationResponse struct {
@@ -11462,6 +11851,10 @@ type ConversationResponse struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// The date and time the conversation was last updated
 	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// The caller whose request started the conversation. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the conversation, as `updatedAt` dates it. Maven's own background work on the conversation, such as categorizing it or detecting its language, counts as a change and reads "Maven AGI" with no `actingAppId`, so this often names Maven rather than the last caller. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The tags of the conversation. Used for filtering in Agent Designer.
 	Tags []string `json:"tags,omitempty" url:"tags,omitempty"`
 	// The metadata of the conversation supplied by the app which created the conversation.
@@ -11553,6 +11946,20 @@ func (c *ConversationResponse) GetUpdatedAt() *time.Time {
 		return nil
 	}
 	return c.UpdatedAt
+}
+
+func (c *ConversationResponse) GetCreatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.CreatedBy
+}
+
+func (c *ConversationResponse) GetUpdatedBy() *ChangeAuthor {
+	if c == nil {
+		return nil
+	}
+	return c.UpdatedBy
 }
 
 func (c *ConversationResponse) GetTags() []string {
@@ -11718,6 +12125,20 @@ func (c *ConversationResponse) SetCreatedAt(createdAt *time.Time) {
 func (c *ConversationResponse) SetUpdatedAt(updatedAt *time.Time) {
 	c.UpdatedAt = updatedAt
 	c.require(conversationResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	c.CreatedBy = createdBy
+	c.require(conversationResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConversationResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	c.UpdatedBy = updatedBy
+	c.require(conversationResponseFieldUpdatedBy)
 }
 
 // SetTags sets the Tags field and marks it as non-optional;
@@ -14359,8 +14780,10 @@ const (
 	EntityTypeScenario            EntityType = "SCENARIO"
 	EntityTypeScenarioSuite       EntityType = "SCENARIO_SUITE"
 	EntityTypeScenarioRun         EntityType = "SCENARIO_RUN"
-	EntityTypeFunction            EntityType = "FUNCTION"
-	EntityTypeFunctionVersion     EntityType = "FUNCTION_VERSION"
+	// The outcome of one scenario in one run. Minted by Maven, so `appId` is `maven`.
+	EntityTypeScenarioResult  EntityType = "SCENARIO_RESULT"
+	EntityTypeFunction        EntityType = "FUNCTION"
+	EntityTypeFunctionVersion EntityType = "FUNCTION_VERSION"
 	// In development. A person or a service account, identified above the organization level. No
 	// `EntityId` has this type: a mavenUser belongs to no organization or agent.
 	EntityTypeMavenUser EntityType = "MAVEN_USER"
@@ -14420,6 +14843,8 @@ func NewEntityTypeFromString(s string) (EntityType, error) {
 		return EntityTypeScenarioSuite, nil
 	case "SCENARIO_RUN":
 		return EntityTypeScenarioRun, nil
+	case "SCENARIO_RESULT":
+		return EntityTypeScenarioResult, nil
 	case "FUNCTION":
 		return EntityTypeFunction, nil
 	case "FUNCTION_VERSION":
@@ -14436,10 +14861,11 @@ func (e EntityType) Ptr() *EntityType {
 }
 
 var (
-	errorMessageFieldStatus  = big.NewInt(1 << 0)
-	errorMessageFieldError   = big.NewInt(1 << 1)
-	errorMessageFieldMessage = big.NewInt(1 << 2)
-	errorMessageFieldReason  = big.NewInt(1 << 3)
+	errorMessageFieldStatus      = big.NewInt(1 << 0)
+	errorMessageFieldError       = big.NewInt(1 << 1)
+	errorMessageFieldMessage     = big.NewInt(1 << 2)
+	errorMessageFieldReason      = big.NewInt(1 << 3)
+	errorMessageFieldFieldErrors = big.NewInt(1 << 4)
 )
 
 type ErrorMessage struct {
@@ -14451,6 +14877,8 @@ type ErrorMessage struct {
 	Message *string `json:"message,omitempty" url:"message,omitempty"`
 	// Machine-readable reason for the failure, when the API defines one. Match on this rather than on `message`, whose wording may change.
 	Reason *ErrorReason `json:"reason,omitempty" url:"reason,omitempty"`
+	// The fields the request was rejected for, each with its own message. Set with reason `INVALID_SETTINGS`.
+	FieldErrors []*FieldError `json:"fieldErrors,omitempty" url:"fieldErrors,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -14485,6 +14913,13 @@ func (e *ErrorMessage) GetReason() *ErrorReason {
 		return nil
 	}
 	return e.Reason
+}
+
+func (e *ErrorMessage) GetFieldErrors() []*FieldError {
+	if e == nil {
+		return nil
+	}
+	return e.FieldErrors
 }
 
 func (e *ErrorMessage) GetExtraProperties() map[string]interface{} {
@@ -14526,6 +14961,13 @@ func (e *ErrorMessage) SetReason(reason *ErrorReason) {
 	e.require(errorMessageFieldReason)
 }
 
+// SetFieldErrors sets the FieldErrors field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *ErrorMessage) SetFieldErrors(fieldErrors []*FieldError) {
+	e.FieldErrors = fieldErrors
+	e.require(errorMessageFieldFieldErrors)
+}
+
 func (e *ErrorMessage) UnmarshalJSON(data []byte) error {
 	type unmarshaler ErrorMessage
 	var value unmarshaler
@@ -14565,7 +15007,7 @@ func (e *ErrorMessage) String() string {
 	return fmt.Sprintf("%#v", e)
 }
 
-// Why a request was rejected. Values are UPPER_SNAKE_CASE, at most 63 characters. New values may be added, so treat an unrecognized one as a generic error. All current values come from agent-variant operations.
+// Why a request was rejected. Values are UPPER_SNAKE_CASE, at most 63 characters. New values may be added, so treat an unrecognized one as a generic error.
 type ErrorReason string
 
 const (
@@ -14589,10 +15031,14 @@ const (
 	ErrorReasonVariantHasStagedEdits ErrorReason = "VARIANT_HAS_STAGED_EDITS"
 	// The entity type is versioned on this agent, so the request must name the agent variant to read or write. Pass the variant's reference ID, and its owning app where the endpoint takes one; a request that names none is rejected.
 	ErrorReasonVariantRequired ErrorReason = "VARIANT_REQUIRED"
+	// The agent is versioned (its `migrations.versionedEntityTypes` isn't empty), so it can't leave charter mode.
+	ErrorReasonCharterModeRequired ErrorReason = "CHARTER_MODE_REQUIRED"
 	// The write would change an intelligent field's `validationType`. A field keeps its type, in every agent variant; to use a different type, create a new field.
 	ErrorReasonIntelligentFieldTypeChanged ErrorReason = "INTELLIGENT_FIELD_TYPE_CHANGED"
 	// The working set holds staged edits of an entity type or agent setting that isn't versioned for the agent now (see the agent's `migrations.versionedEntityTypes`), left from before Maven turned its versioning off. Committing would publish them. Contact Maven support, or discard the working set with `discardEdits`.
 	ErrorReasonWorkingSetHasUnversionedEdits ErrorReason = "WORKING_SET_HAS_UNVERSIONED_EDITS"
+	// The app rejected the settings it was asked to store and named the fields in `fieldErrors`. An app that rejects settings without naming a field answers a 400 with no `reason`.
+	ErrorReasonInvalidSettings ErrorReason = "INVALID_SETTINGS"
 )
 
 func NewErrorReasonFromString(s string) (ErrorReason, error) {
@@ -14617,10 +15063,14 @@ func NewErrorReasonFromString(s string) (ErrorReason, error) {
 		return ErrorReasonVariantHasStagedEdits, nil
 	case "VARIANT_REQUIRED":
 		return ErrorReasonVariantRequired, nil
+	case "CHARTER_MODE_REQUIRED":
+		return ErrorReasonCharterModeRequired, nil
 	case "INTELLIGENT_FIELD_TYPE_CHANGED":
 		return ErrorReasonIntelligentFieldTypeChanged, nil
 	case "WORKING_SET_HAS_UNVERSIONED_EDITS":
 		return ErrorReasonWorkingSetHasUnversionedEdits, nil
+	case "INVALID_SETTINGS":
+		return ErrorReasonInvalidSettings, nil
 	}
 	var t ErrorReason
 	return "", fmt.Errorf("%s is not a valid %T", s, t)
@@ -16438,6 +16888,7 @@ var (
 	feedbackFieldConversationMessageID = big.NewInt(1 << 4)
 	feedbackFieldUserID                = big.NewInt(1 << 5)
 	feedbackFieldCreatedAt             = big.NewInt(1 << 6)
+	feedbackFieldCreatedBy             = big.NewInt(1 << 7)
 )
 
 type Feedback struct {
@@ -16455,6 +16906,12 @@ type Feedback struct {
 	UserID *EntityID `json:"userId,omitempty" url:"userId,omitempty"`
 	// The date and time the feedback was created
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
+	// Who recorded the feedback through `createFeedback`: the person an app acted for when they were
+	// signed in to Maven, or the app itself when it acted for no one. This is the caller, not the
+	// user the feedback came from, which is `userId`. Only the `createFeedback` response returns
+	// it; the `Feedback` sent to a developer app's `feedbackCreatedOrUpdated` hook doesn't carry it.
+	// Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -16510,6 +16967,13 @@ func (f *Feedback) GetCreatedAt() *time.Time {
 		return nil
 	}
 	return f.CreatedAt
+}
+
+func (f *Feedback) GetCreatedBy() *ChangeAuthor {
+	if f == nil {
+		return nil
+	}
+	return f.CreatedBy
 }
 
 func (f *Feedback) GetExtraProperties() map[string]interface{} {
@@ -16570,6 +17034,13 @@ func (f *Feedback) SetUserID(userID *EntityID) {
 func (f *Feedback) SetCreatedAt(createdAt *time.Time) {
 	f.CreatedAt = createdAt
 	f.require(feedbackFieldCreatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *Feedback) SetCreatedBy(createdBy *ChangeAuthor) {
+	f.CreatedBy = createdBy
+	f.require(feedbackFieldCreatedBy)
 }
 
 func (f *Feedback) UnmarshalJSON(data []byte) error {
@@ -17101,6 +17572,102 @@ func (f *FieldCondition) validate() error {
 		}
 	}
 	return nil
+}
+
+var (
+	fieldErrorFieldPath    = big.NewInt(1 << 0)
+	fieldErrorFieldMessage = big.NewInt(1 << 1)
+)
+
+type FieldError struct {
+	// JSON pointer to the rejected field, relative to the object that was rejected (for `INVALID_SETTINGS`, the settings), such as `/apiKey` or `/accounts/1/password`, or an empty string for that object as a whole.
+	Path string `json:"path" url:"path"`
+	// Human-readable reason the field was rejected.
+	Message string `json:"message" url:"message"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (f *FieldError) GetPath() string {
+	if f == nil {
+		return ""
+	}
+	return f.Path
+}
+
+func (f *FieldError) GetMessage() string {
+	if f == nil {
+		return ""
+	}
+	return f.Message
+}
+
+func (f *FieldError) GetExtraProperties() map[string]interface{} {
+	return f.extraProperties
+}
+
+func (f *FieldError) require(field *big.Int) {
+	if f.explicitFields == nil {
+		f.explicitFields = big.NewInt(0)
+	}
+	f.explicitFields.Or(f.explicitFields, field)
+}
+
+// SetPath sets the Path field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FieldError) SetPath(path string) {
+	f.Path = path
+	f.require(fieldErrorFieldPath)
+}
+
+// SetMessage sets the Message field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FieldError) SetMessage(message string) {
+	f.Message = message
+	f.require(fieldErrorFieldMessage)
+}
+
+func (f *FieldError) UnmarshalJSON(data []byte) error {
+	type unmarshaler FieldError
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*f = FieldError(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *f)
+	if err != nil {
+		return err
+	}
+	f.extraProperties = extraProperties
+	f.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (f *FieldError) MarshalJSON() ([]byte, error) {
+	type embed FieldError
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*f),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, f.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (f *FieldError) String() string {
+	if len(f.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(f.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(f); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", f)
 }
 
 // Binds a capability to one version of a Function. Both IDs carry the Function's app, which
@@ -17793,9 +18360,11 @@ var (
 	inboxItemBaseFieldID        = big.NewInt(1 << 0)
 	inboxItemBaseFieldCreatedAt = big.NewInt(1 << 1)
 	inboxItemBaseFieldUpdatedAt = big.NewInt(1 << 2)
-	inboxItemBaseFieldStatus    = big.NewInt(1 << 3)
-	inboxItemBaseFieldSeverity  = big.NewInt(1 << 4)
-	inboxItemBaseFieldTags      = big.NewInt(1 << 5)
+	inboxItemBaseFieldCreatedBy = big.NewInt(1 << 3)
+	inboxItemBaseFieldUpdatedBy = big.NewInt(1 << 4)
+	inboxItemBaseFieldStatus    = big.NewInt(1 << 5)
+	inboxItemBaseFieldSeverity  = big.NewInt(1 << 6)
+	inboxItemBaseFieldTags      = big.NewInt(1 << 7)
 )
 
 type InboxItemBase struct {
@@ -17805,6 +18374,15 @@ type InboxItemBase struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// Timestamp when the inbox item was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who raised the inbox item. Maven raises missing-knowledge and duplicate-document items in
+	// the background, so they read "Maven AGI" with no `actingAppId`. A custom item names the
+	// app that created it, or the person it acted for. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the inbox item, as `updatedAt` dates it, such as by changing its status.
+	// "Maven AGI" when Maven last changed it in the background. An item that changes because a
+	// fix was applied to another item names whoever applied that fix. Absent when no one was
+	// recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// Status of the inbox item.
 	Status InboxItemStatus `json:"status" url:"status"`
 	// Severity of the inbox item.
@@ -17838,6 +18416,20 @@ func (i *InboxItemBase) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return i.UpdatedAt
+}
+
+func (i *InboxItemBase) GetCreatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.CreatedBy
+}
+
+func (i *InboxItemBase) GetUpdatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedBy
 }
 
 func (i *InboxItemBase) GetStatus() InboxItemStatus {
@@ -17891,6 +18483,20 @@ func (i *InboxItemBase) SetCreatedAt(createdAt time.Time) {
 func (i *InboxItemBase) SetUpdatedAt(updatedAt time.Time) {
 	i.UpdatedAt = updatedAt
 	i.require(inboxItemBaseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemBase) SetCreatedBy(createdBy *ChangeAuthor) {
+	i.CreatedBy = createdBy
+	i.require(inboxItemBaseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemBase) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	i.UpdatedBy = updatedBy
+	i.require(inboxItemBaseFieldUpdatedBy)
 }
 
 // SetStatus sets the Status field and marks it as non-optional;
@@ -17969,15 +18575,17 @@ var (
 	inboxItemCustomFieldID          = big.NewInt(1 << 0)
 	inboxItemCustomFieldCreatedAt   = big.NewInt(1 << 1)
 	inboxItemCustomFieldUpdatedAt   = big.NewInt(1 << 2)
-	inboxItemCustomFieldStatus      = big.NewInt(1 << 3)
-	inboxItemCustomFieldSeverity    = big.NewInt(1 << 4)
-	inboxItemCustomFieldTags        = big.NewInt(1 << 5)
-	inboxItemCustomFieldMetadata    = big.NewInt(1 << 6)
-	inboxItemCustomFieldTitle       = big.NewInt(1 << 7)
-	inboxItemCustomFieldDescription = big.NewInt(1 << 8)
-	inboxItemCustomFieldExternalURL = big.NewInt(1 << 9)
-	inboxItemCustomFieldAssignee    = big.NewInt(1 << 10)
-	inboxItemCustomFieldReferences  = big.NewInt(1 << 11)
+	inboxItemCustomFieldCreatedBy   = big.NewInt(1 << 3)
+	inboxItemCustomFieldUpdatedBy   = big.NewInt(1 << 4)
+	inboxItemCustomFieldStatus      = big.NewInt(1 << 5)
+	inboxItemCustomFieldSeverity    = big.NewInt(1 << 6)
+	inboxItemCustomFieldTags        = big.NewInt(1 << 7)
+	inboxItemCustomFieldMetadata    = big.NewInt(1 << 8)
+	inboxItemCustomFieldTitle       = big.NewInt(1 << 9)
+	inboxItemCustomFieldDescription = big.NewInt(1 << 10)
+	inboxItemCustomFieldExternalURL = big.NewInt(1 << 11)
+	inboxItemCustomFieldAssignee    = big.NewInt(1 << 12)
+	inboxItemCustomFieldReferences  = big.NewInt(1 << 13)
 )
 
 type InboxItemCustom struct {
@@ -17987,6 +18595,15 @@ type InboxItemCustom struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// Timestamp when the inbox item was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who raised the inbox item. Maven raises missing-knowledge and duplicate-document items in
+	// the background, so they read "Maven AGI" with no `actingAppId`. A custom item names the
+	// app that created it, or the person it acted for. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the inbox item, as `updatedAt` dates it, such as by changing its status.
+	// "Maven AGI" when Maven last changed it in the background. An item that changes because a
+	// fix was applied to another item names whoever applied that fix. Absent when no one was
+	// recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// Status of the inbox item.
 	Status InboxItemStatus `json:"status" url:"status"`
 	// Severity of the inbox item.
@@ -18032,6 +18649,20 @@ func (i *InboxItemCustom) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return i.UpdatedAt
+}
+
+func (i *InboxItemCustom) GetCreatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.CreatedBy
+}
+
+func (i *InboxItemCustom) GetUpdatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedBy
 }
 
 func (i *InboxItemCustom) GetStatus() InboxItemStatus {
@@ -18127,6 +18758,20 @@ func (i *InboxItemCustom) SetCreatedAt(createdAt time.Time) {
 func (i *InboxItemCustom) SetUpdatedAt(updatedAt time.Time) {
 	i.UpdatedAt = updatedAt
 	i.require(inboxItemCustomFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemCustom) SetCreatedBy(createdBy *ChangeAuthor) {
+	i.CreatedBy = createdBy
+	i.require(inboxItemCustomFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemCustom) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	i.UpdatedBy = updatedBy
+	i.require(inboxItemCustomFieldUpdatedBy)
 }
 
 // SetStatus sets the Status field and marks it as non-optional;
@@ -18247,13 +18892,15 @@ var (
 	inboxItemDuplicateDocumentsFieldID               = big.NewInt(1 << 0)
 	inboxItemDuplicateDocumentsFieldCreatedAt        = big.NewInt(1 << 1)
 	inboxItemDuplicateDocumentsFieldUpdatedAt        = big.NewInt(1 << 2)
-	inboxItemDuplicateDocumentsFieldStatus           = big.NewInt(1 << 3)
-	inboxItemDuplicateDocumentsFieldSeverity         = big.NewInt(1 << 4)
-	inboxItemDuplicateDocumentsFieldTags             = big.NewInt(1 << 5)
-	inboxItemDuplicateDocumentsFieldRecommendedFixes = big.NewInt(1 << 6)
-	inboxItemDuplicateDocumentsFieldOtherFixes       = big.NewInt(1 << 7)
-	inboxItemDuplicateDocumentsFieldSourceDocument   = big.NewInt(1 << 8)
-	inboxItemDuplicateDocumentsFieldDocuments        = big.NewInt(1 << 9)
+	inboxItemDuplicateDocumentsFieldCreatedBy        = big.NewInt(1 << 3)
+	inboxItemDuplicateDocumentsFieldUpdatedBy        = big.NewInt(1 << 4)
+	inboxItemDuplicateDocumentsFieldStatus           = big.NewInt(1 << 5)
+	inboxItemDuplicateDocumentsFieldSeverity         = big.NewInt(1 << 6)
+	inboxItemDuplicateDocumentsFieldTags             = big.NewInt(1 << 7)
+	inboxItemDuplicateDocumentsFieldRecommendedFixes = big.NewInt(1 << 8)
+	inboxItemDuplicateDocumentsFieldOtherFixes       = big.NewInt(1 << 9)
+	inboxItemDuplicateDocumentsFieldSourceDocument   = big.NewInt(1 << 10)
+	inboxItemDuplicateDocumentsFieldDocuments        = big.NewInt(1 << 11)
 )
 
 type InboxItemDuplicateDocuments struct {
@@ -18263,6 +18910,15 @@ type InboxItemDuplicateDocuments struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// Timestamp when the inbox item was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who raised the inbox item. Maven raises missing-knowledge and duplicate-document items in
+	// the background, so they read "Maven AGI" with no `actingAppId`. A custom item names the
+	// app that created it, or the person it acted for. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the inbox item, as `updatedAt` dates it, such as by changing its status.
+	// "Maven AGI" when Maven last changed it in the background. An item that changes because a
+	// fix was applied to another item names whoever applied that fix. Absent when no one was
+	// recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// Status of the inbox item.
 	Status InboxItemStatus `json:"status" url:"status"`
 	// Severity of the inbox item.
@@ -18304,6 +18960,20 @@ func (i *InboxItemDuplicateDocuments) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return i.UpdatedAt
+}
+
+func (i *InboxItemDuplicateDocuments) GetCreatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.CreatedBy
+}
+
+func (i *InboxItemDuplicateDocuments) GetUpdatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedBy
 }
 
 func (i *InboxItemDuplicateDocuments) GetStatus() InboxItemStatus {
@@ -18385,6 +19055,20 @@ func (i *InboxItemDuplicateDocuments) SetCreatedAt(createdAt time.Time) {
 func (i *InboxItemDuplicateDocuments) SetUpdatedAt(updatedAt time.Time) {
 	i.UpdatedAt = updatedAt
 	i.require(inboxItemDuplicateDocumentsFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemDuplicateDocuments) SetCreatedBy(createdBy *ChangeAuthor) {
+	i.CreatedBy = createdBy
+	i.require(inboxItemDuplicateDocumentsFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemDuplicateDocuments) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	i.UpdatedBy = updatedBy
+	i.require(inboxItemDuplicateDocumentsFieldUpdatedBy)
 }
 
 // SetStatus sets the Status field and marks it as non-optional;
@@ -18896,11 +19580,13 @@ var (
 	inboxItemMissingKnowledgeFieldID            = big.NewInt(1 << 0)
 	inboxItemMissingKnowledgeFieldCreatedAt     = big.NewInt(1 << 1)
 	inboxItemMissingKnowledgeFieldUpdatedAt     = big.NewInt(1 << 2)
-	inboxItemMissingKnowledgeFieldStatus        = big.NewInt(1 << 3)
-	inboxItemMissingKnowledgeFieldSeverity      = big.NewInt(1 << 4)
-	inboxItemMissingKnowledgeFieldTags          = big.NewInt(1 << 5)
-	inboxItemMissingKnowledgeFieldFix           = big.NewInt(1 << 6)
-	inboxItemMissingKnowledgeFieldConversations = big.NewInt(1 << 7)
+	inboxItemMissingKnowledgeFieldCreatedBy     = big.NewInt(1 << 3)
+	inboxItemMissingKnowledgeFieldUpdatedBy     = big.NewInt(1 << 4)
+	inboxItemMissingKnowledgeFieldStatus        = big.NewInt(1 << 5)
+	inboxItemMissingKnowledgeFieldSeverity      = big.NewInt(1 << 6)
+	inboxItemMissingKnowledgeFieldTags          = big.NewInt(1 << 7)
+	inboxItemMissingKnowledgeFieldFix           = big.NewInt(1 << 8)
+	inboxItemMissingKnowledgeFieldConversations = big.NewInt(1 << 9)
 )
 
 type InboxItemMissingKnowledge struct {
@@ -18910,6 +19596,15 @@ type InboxItemMissingKnowledge struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// Timestamp when the inbox item was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who raised the inbox item. Maven raises missing-knowledge and duplicate-document items in
+	// the background, so they read "Maven AGI" with no `actingAppId`. A custom item names the
+	// app that created it, or the person it acted for. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the inbox item, as `updatedAt` dates it, such as by changing its status.
+	// "Maven AGI" when Maven last changed it in the background. An item that changes because a
+	// fix was applied to another item names whoever applied that fix. Absent when no one was
+	// recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// Status of the inbox item.
 	Status InboxItemStatus `json:"status" url:"status"`
 	// Severity of the inbox item.
@@ -18947,6 +19642,20 @@ func (i *InboxItemMissingKnowledge) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return i.UpdatedAt
+}
+
+func (i *InboxItemMissingKnowledge) GetCreatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.CreatedBy
+}
+
+func (i *InboxItemMissingKnowledge) GetUpdatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedBy
 }
 
 func (i *InboxItemMissingKnowledge) GetStatus() InboxItemStatus {
@@ -19014,6 +19723,20 @@ func (i *InboxItemMissingKnowledge) SetCreatedAt(createdAt time.Time) {
 func (i *InboxItemMissingKnowledge) SetUpdatedAt(updatedAt time.Time) {
 	i.UpdatedAt = updatedAt
 	i.require(inboxItemMissingKnowledgeFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemMissingKnowledge) SetCreatedBy(createdBy *ChangeAuthor) {
+	i.CreatedBy = createdBy
+	i.require(inboxItemMissingKnowledgeFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemMissingKnowledge) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	i.UpdatedBy = updatedBy
+	i.require(inboxItemMissingKnowledgeFieldUpdatedBy)
 }
 
 // SetStatus sets the Status field and marks it as non-optional;
@@ -19200,24 +19923,26 @@ var (
 	initializeConversationResponseFieldURL                        = big.NewInt(1 << 2)
 	initializeConversationResponseFieldCreatedAt                  = big.NewInt(1 << 3)
 	initializeConversationResponseFieldUpdatedAt                  = big.NewInt(1 << 4)
-	initializeConversationResponseFieldTags                       = big.NewInt(1 << 5)
-	initializeConversationResponseFieldMetadata                   = big.NewInt(1 << 6)
-	initializeConversationResponseFieldAllMetadata                = big.NewInt(1 << 7)
-	initializeConversationResponseFieldConversationID             = big.NewInt(1 << 8)
-	initializeConversationResponseFieldAnalysis                   = big.NewInt(1 << 9)
-	initializeConversationResponseFieldSummary                    = big.NewInt(1 << 10)
-	initializeConversationResponseFieldDeleted                    = big.NewInt(1 << 11)
-	initializeConversationResponseFieldOpen                       = big.NewInt(1 << 12)
-	initializeConversationResponseFieldLlmEnabled                 = big.NewInt(1 << 13)
-	initializeConversationResponseFieldSimulationContext          = big.NewInt(1 << 14)
-	initializeConversationResponseFieldExecutionMode              = big.NewInt(1 << 15)
-	initializeConversationResponseFieldRelatedEntities            = big.NewInt(1 << 16)
-	initializeConversationResponseFieldConversationMode           = big.NewInt(1 << 17)
-	initializeConversationResponseFieldVariantID                  = big.NewInt(1 << 18)
-	initializeConversationResponseFieldMessages                   = big.NewInt(1 << 19)
-	initializeConversationResponseFieldAttachments                = big.NewInt(1 << 20)
-	initializeConversationResponseFieldAudience                   = big.NewInt(1 << 21)
-	initializeConversationResponseFieldConversationKickoffResults = big.NewInt(1 << 22)
+	initializeConversationResponseFieldCreatedBy                  = big.NewInt(1 << 5)
+	initializeConversationResponseFieldUpdatedBy                  = big.NewInt(1 << 6)
+	initializeConversationResponseFieldTags                       = big.NewInt(1 << 7)
+	initializeConversationResponseFieldMetadata                   = big.NewInt(1 << 8)
+	initializeConversationResponseFieldAllMetadata                = big.NewInt(1 << 9)
+	initializeConversationResponseFieldConversationID             = big.NewInt(1 << 10)
+	initializeConversationResponseFieldAnalysis                   = big.NewInt(1 << 11)
+	initializeConversationResponseFieldSummary                    = big.NewInt(1 << 12)
+	initializeConversationResponseFieldDeleted                    = big.NewInt(1 << 13)
+	initializeConversationResponseFieldOpen                       = big.NewInt(1 << 14)
+	initializeConversationResponseFieldLlmEnabled                 = big.NewInt(1 << 15)
+	initializeConversationResponseFieldSimulationContext          = big.NewInt(1 << 16)
+	initializeConversationResponseFieldExecutionMode              = big.NewInt(1 << 17)
+	initializeConversationResponseFieldRelatedEntities            = big.NewInt(1 << 18)
+	initializeConversationResponseFieldConversationMode           = big.NewInt(1 << 19)
+	initializeConversationResponseFieldVariantID                  = big.NewInt(1 << 20)
+	initializeConversationResponseFieldMessages                   = big.NewInt(1 << 21)
+	initializeConversationResponseFieldAttachments                = big.NewInt(1 << 22)
+	initializeConversationResponseFieldAudience                   = big.NewInt(1 << 23)
+	initializeConversationResponseFieldConversationKickoffResults = big.NewInt(1 << 24)
 )
 
 type InitializeConversationResponse struct {
@@ -19231,6 +19956,10 @@ type InitializeConversationResponse struct {
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// The date and time the conversation was last updated
 	UpdatedAt *time.Time `json:"updatedAt,omitempty" url:"updatedAt,omitempty"`
+	// The caller whose request started the conversation. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the conversation, as `updatedAt` dates it. Maven's own background work on the conversation, such as categorizing it or detecting its language, counts as a change and reads "Maven AGI" with no `actingAppId`, so this often names Maven rather than the last caller. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The tags of the conversation. Used for filtering in Agent Designer.
 	Tags []string `json:"tags,omitempty" url:"tags,omitempty"`
 	// The metadata of the conversation supplied by the app which created the conversation.
@@ -19327,6 +20056,20 @@ func (i *InitializeConversationResponse) GetUpdatedAt() *time.Time {
 		return nil
 	}
 	return i.UpdatedAt
+}
+
+func (i *InitializeConversationResponse) GetCreatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.CreatedBy
+}
+
+func (i *InitializeConversationResponse) GetUpdatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.UpdatedBy
 }
 
 func (i *InitializeConversationResponse) GetTags() []string {
@@ -19499,6 +20242,20 @@ func (i *InitializeConversationResponse) SetCreatedAt(createdAt *time.Time) {
 func (i *InitializeConversationResponse) SetUpdatedAt(updatedAt *time.Time) {
 	i.UpdatedAt = updatedAt
 	i.require(initializeConversationResponseFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InitializeConversationResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	i.CreatedBy = createdBy
+	i.require(initializeConversationResponseFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InitializeConversationResponse) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	i.UpdatedBy = updatedBy
+	i.require(initializeConversationResponseFieldUpdatedBy)
 }
 
 // SetTags sets the Tags field and marks it as non-optional;
@@ -20148,6 +20905,7 @@ var (
 	intelligentFieldValueResponseFieldConfidence = big.NewInt(1 << 4)
 	intelligentFieldValueResponseFieldRationale  = big.NewInt(1 << 5)
 	intelligentFieldValueResponseFieldCreatedAt  = big.NewInt(1 << 6)
+	intelligentFieldValueResponseFieldCreatedBy  = big.NewInt(1 << 7)
 )
 
 type IntelligentFieldValueResponse struct {
@@ -20165,6 +20923,13 @@ type IntelligentFieldValueResponse struct {
 	Rationale *string `json:"rationale,omitempty" url:"rationale,omitempty"`
 	// The date and time this value was computed
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
+	// Who recorded this value. Most values are computed in the background and read "Maven AGI"
+	// with no `actingAppId`. A value computed for a caller's request can name that caller
+	// instead, or read "Anonymous" when it was saved with no signed-in caller. Only
+	// `intelligentFields.searchValues` returns it; the values a conversation or agent user
+	// response carries come from the search index, which stores no author, so they never have
+	// it. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -20220,6 +20985,13 @@ func (i *IntelligentFieldValueResponse) GetCreatedAt() *time.Time {
 		return nil
 	}
 	return i.CreatedAt
+}
+
+func (i *IntelligentFieldValueResponse) GetCreatedBy() *ChangeAuthor {
+	if i == nil {
+		return nil
+	}
+	return i.CreatedBy
 }
 
 func (i *IntelligentFieldValueResponse) GetExtraProperties() map[string]interface{} {
@@ -20280,6 +21052,13 @@ func (i *IntelligentFieldValueResponse) SetRationale(rationale *string) {
 func (i *IntelligentFieldValueResponse) SetCreatedAt(createdAt *time.Time) {
 	i.CreatedAt = createdAt
 	i.require(intelligentFieldValueResponseFieldCreatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *IntelligentFieldValueResponse) SetCreatedBy(createdBy *ChangeAuthor) {
+	i.CreatedBy = createdBy
+	i.require(intelligentFieldValueResponseFieldCreatedBy)
 }
 
 func (i *IntelligentFieldValueResponse) UnmarshalJSON(data []byte) error {
@@ -32032,11 +32811,12 @@ var (
 	userEventFieldExecutionMode = big.NewInt(1 << 5)
 	userEventFieldID            = big.NewInt(1 << 6)
 	userEventFieldCreatedAt     = big.NewInt(1 << 7)
-	userEventFieldEventName     = big.NewInt(1 << 8)
-	userEventFieldUserInfo      = big.NewInt(1 << 9)
-	userEventFieldFeedbackInfo  = big.NewInt(1 << 10)
-	userEventFieldCsatInfo      = big.NewInt(1 << 11)
-	userEventFieldPageInfo      = big.NewInt(1 << 12)
+	userEventFieldCreatedBy     = big.NewInt(1 << 8)
+	userEventFieldEventName     = big.NewInt(1 << 9)
+	userEventFieldUserInfo      = big.NewInt(1 << 10)
+	userEventFieldFeedbackInfo  = big.NewInt(1 << 11)
+	userEventFieldCsatInfo      = big.NewInt(1 << 12)
+	userEventFieldPageInfo      = big.NewInt(1 << 13)
 )
 
 type UserEvent struct {
@@ -32053,6 +32833,12 @@ type UserEvent struct {
 	ID *EntityID `json:"id" url:"id"`
 	// The date and time the event was created
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
+	// Who recorded the event: the caller of `events.create`, or of `conversation.createFeedback` for
+	// feedback Maven also records as an event. That is the person an app acted for when they were
+	// signed in to Maven, or the app itself when it acted for no one. It is not the user the event is
+	// about, which is `userInfo`. A developer app's `eventCreatedOrUpdated` hook doesn't receive it.
+	// Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 	// The name of the event. Shown in Agent Designer as "Event type".
 	EventName UserEventName `json:"eventName" url:"eventName"`
 	// Information about the user who triggered the event
@@ -32126,6 +32912,13 @@ func (u *UserEvent) GetCreatedAt() *time.Time {
 		return nil
 	}
 	return u.CreatedAt
+}
+
+func (u *UserEvent) GetCreatedBy() *ChangeAuthor {
+	if u == nil {
+		return nil
+	}
+	return u.CreatedBy
 }
 
 func (u *UserEvent) GetEventName() UserEventName {
@@ -32228,6 +33021,13 @@ func (u *UserEvent) SetID(id *EntityID) {
 func (u *UserEvent) SetCreatedAt(createdAt *time.Time) {
 	u.CreatedAt = createdAt
 	u.require(userEventFieldCreatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (u *UserEvent) SetCreatedBy(createdBy *ChangeAuthor) {
+	u.CreatedBy = createdBy
+	u.require(userEventFieldCreatedBy)
 }
 
 // SetEventName sets the EventName field and marks it as non-optional;
@@ -32678,8 +33478,10 @@ var (
 	userMessageFieldAgentUserID           = big.NewInt(1 << 9)
 	userMessageFieldUserDisplayName       = big.NewInt(1 << 10)
 	userMessageFieldStatus                = big.NewInt(1 << 11)
-	userMessageFieldResponseState         = big.NewInt(1 << 12)
-	userMessageFieldTimezone              = big.NewInt(1 << 13)
+	userMessageFieldCreatedBy             = big.NewInt(1 << 12)
+	userMessageFieldUpdatedBy             = big.NewInt(1 << 13)
+	userMessageFieldResponseState         = big.NewInt(1 << 14)
+	userMessageFieldTimezone              = big.NewInt(1 << 15)
 )
 
 type UserMessage struct {
@@ -32716,6 +33518,10 @@ type UserMessage struct {
 	// * `FAILED`: The message sending encountered an error.
 	// * `UNKNOWN`: The message status is unknown.
 	Status MessageStatus `json:"status" url:"status"`
+	// Who sent the request that added this message. This is the caller, such as an app or a person signed in through one, not necessarily the user in `userId`. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed this message, as `updatedAt` dates it. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// Only present on newer messaged where `userMessageType` is `USER`.
 	// Indicates the state of the answer to the user message.
 	//
@@ -32818,6 +33624,20 @@ func (u *UserMessage) GetStatus() MessageStatus {
 		return ""
 	}
 	return u.Status
+}
+
+func (u *UserMessage) GetCreatedBy() *ChangeAuthor {
+	if u == nil {
+		return nil
+	}
+	return u.CreatedBy
+}
+
+func (u *UserMessage) GetUpdatedBy() *ChangeAuthor {
+	if u == nil {
+		return nil
+	}
+	return u.UpdatedBy
 }
 
 func (u *UserMessage) GetResponseState() *UserMessageResponseState {
@@ -32927,6 +33747,20 @@ func (u *UserMessage) SetUserDisplayName(userDisplayName *string) {
 func (u *UserMessage) SetStatus(status MessageStatus) {
 	u.Status = status
 	u.require(userMessageFieldStatus)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (u *UserMessage) SetCreatedBy(createdBy *ChangeAuthor) {
+	u.CreatedBy = createdBy
+	u.require(userMessageFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (u *UserMessage) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	u.UpdatedBy = updatedBy
+	u.require(userMessageFieldUpdatedBy)
 }
 
 // SetResponseState sets the ResponseState field and marks it as non-optional;

@@ -77,6 +77,271 @@ func (a AppCategory) Ptr() *AppCategory {
 	return &a
 }
 
+// What an app's page in the app directory shows about installing and using it. Its organization sets these.
+var (
+	appDirectoryDetailsFieldInstallationInstructions = big.NewInt(1 << 0)
+	appDirectoryDetailsFieldInstructions             = big.NewInt(1 << 1)
+	appDirectoryDetailsFieldLinks                    = big.NewInt(1 << 2)
+	appDirectoryDetailsFieldSettingsSchema           = big.NewInt(1 << 3)
+)
+
+type AppDirectoryDetails struct {
+	// Guidance shown while installing the app, for example how to obtain the credentials it asks for.
+	// May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${agentId}`.
+	InstallationInstructions *string `json:"installationInstructions,omitempty" url:"installationInstructions,omitempty"`
+	// Guidance shown once the app is installed. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders), settings included.
+	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
+	// Supporting links published by the author, such as documentation or a privacy policy. Their URLs
+	// may use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${appHost}`, but never settings: links are public.
+	Links []*Link `json:"links" url:"links"`
+	// The settings the app accepts. Drives the install form, and describes which values are files
+	// rather than plain values.
+	SettingsSchema SettingsSchema `json:"settingsSchema" url:"settingsSchema"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AppDirectoryDetails) GetInstallationInstructions() *string {
+	if a == nil {
+		return nil
+	}
+	return a.InstallationInstructions
+}
+
+func (a *AppDirectoryDetails) GetInstructions() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Instructions
+}
+
+func (a *AppDirectoryDetails) GetLinks() []*Link {
+	if a == nil {
+		return nil
+	}
+	return a.Links
+}
+
+func (a *AppDirectoryDetails) GetSettingsSchema() SettingsSchema {
+	if a == nil {
+		return nil
+	}
+	return a.SettingsSchema
+}
+
+func (a *AppDirectoryDetails) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AppDirectoryDetails) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetInstallationInstructions sets the InstallationInstructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryDetails) SetInstallationInstructions(installationInstructions *string) {
+	a.InstallationInstructions = installationInstructions
+	a.require(appDirectoryDetailsFieldInstallationInstructions)
+}
+
+// SetInstructions sets the Instructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryDetails) SetInstructions(instructions *string) {
+	a.Instructions = instructions
+	a.require(appDirectoryDetailsFieldInstructions)
+}
+
+// SetLinks sets the Links field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryDetails) SetLinks(links []*Link) {
+	a.Links = links
+	a.require(appDirectoryDetailsFieldLinks)
+}
+
+// SetSettingsSchema sets the SettingsSchema field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryDetails) SetSettingsSchema(settingsSchema SettingsSchema) {
+	a.SettingsSchema = settingsSchema
+	a.require(appDirectoryDetailsFieldSettingsSchema)
+}
+
+func (a *AppDirectoryDetails) UnmarshalJSON(data []byte) error {
+	type unmarshaler AppDirectoryDetails
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AppDirectoryDetails(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AppDirectoryDetails) MarshalJSON() ([]byte, error) {
+	type embed AppDirectoryDetails
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AppDirectoryDetails) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
+// How an app is described on its card in the app directory. Its organization sets these.
+var (
+	appDirectoryListingFieldDescription      = big.NewInt(1 << 0)
+	appDirectoryListingFieldShortDescription = big.NewInt(1 << 1)
+	appDirectoryListingFieldCategories       = big.NewInt(1 << 2)
+	appDirectoryListingFieldCapabilities     = big.NewInt(1 << 3)
+)
+
+type AppDirectoryListing struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AppDirectoryListing) GetDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Description
+}
+
+func (a *AppDirectoryListing) GetShortDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.ShortDescription
+}
+
+func (a *AppDirectoryListing) GetCategories() []AppCategory {
+	if a == nil {
+		return nil
+	}
+	return a.Categories
+}
+
+func (a *AppDirectoryListing) GetCapabilities() []AppCapability {
+	if a == nil {
+		return nil
+	}
+	return a.Capabilities
+}
+
+func (a *AppDirectoryListing) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AppDirectoryListing) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryListing) SetDescription(description *string) {
+	a.Description = description
+	a.require(appDirectoryListingFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryListing) SetShortDescription(shortDescription *string) {
+	a.ShortDescription = shortDescription
+	a.require(appDirectoryListingFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryListing) SetCategories(categories []AppCategory) {
+	a.Categories = categories
+	a.require(appDirectoryListingFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppDirectoryListing) SetCapabilities(capabilities []AppCapability) {
+	a.Capabilities = capabilities
+	a.require(appDirectoryListingFieldCapabilities)
+}
+
+func (a *AppDirectoryListing) UnmarshalJSON(data []byte) error {
+	type unmarshaler AppDirectoryListing
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AppDirectoryListing(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AppDirectoryListing) MarshalJSON() ([]byte, error) {
+	type embed AppDirectoryListing
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AppDirectoryListing) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
 type AppInstalled string
 
 const (
@@ -479,20 +744,28 @@ func (a *AppsResponse) String() string {
 
 // The fields every app exposes, whatever the surface it is returned from.
 var (
-	baseAppFieldID                      = big.NewInt(1 << 0)
-	baseAppFieldName                    = big.NewInt(1 << 1)
-	baseAppFieldDeveloperOrganizationID = big.NewInt(1 << 2)
-	baseAppFieldCreator                 = big.NewInt(1 << 3)
-	baseAppFieldVisibility              = big.NewInt(1 << 4)
-	baseAppFieldDescription             = big.NewInt(1 << 5)
-	baseAppFieldShortDescription        = big.NewInt(1 << 6)
-	baseAppFieldLogoURL                 = big.NewInt(1 << 7)
-	baseAppFieldCategories              = big.NewInt(1 << 8)
-	baseAppFieldCapabilities            = big.NewInt(1 << 9)
+	baseAppFieldDescription             = big.NewInt(1 << 0)
+	baseAppFieldShortDescription        = big.NewInt(1 << 1)
+	baseAppFieldCategories              = big.NewInt(1 << 2)
+	baseAppFieldCapabilities            = big.NewInt(1 << 3)
+	baseAppFieldID                      = big.NewInt(1 << 4)
+	baseAppFieldName                    = big.NewInt(1 << 5)
+	baseAppFieldDeveloperOrganizationID = big.NewInt(1 << 6)
+	baseAppFieldCreator                 = big.NewInt(1 << 7)
+	baseAppFieldVisibility              = big.NewInt(1 << 8)
+	baseAppFieldLogoURL                 = big.NewInt(1 << 9)
 	baseAppFieldIsAgentApp              = big.NewInt(1 << 10)
 )
 
 type BaseApp struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Unique, immutable identifier for the app, used as `appId` everywhere in the API.
 	ID string `json:"id" url:"id"`
 	// Display name shown in the app directory.
@@ -505,16 +778,8 @@ type BaseApp struct {
 	// authoring organization and any organization it has been shared with; IN_DEVELOPMENT is not
 	// yet listed.
 	Visibility AppVisibility `json:"visibility" url:"visibility"`
-	// Full description shown on the app's detail page.
-	Description *string `json:"description,omitempty" url:"description,omitempty"`
-	// One-line summary shown on the app's card in the directory listing.
-	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
 	// URL of the app's logo. Presigned and short-lived when the logo is stored by Maven.
 	LogoURL *string `json:"logoUrl,omitempty" url:"logoUrl,omitempty"`
-	// Categories the app is filed under in the directory.
-	Categories []AppCategory `json:"categories" url:"categories"`
-	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
-	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Whether this app is an auto-provisioned agent app created for a specific agent.
 	IsAgentApp *bool `json:"isAgentApp,omitempty" url:"isAgentApp,omitempty"`
 
@@ -523,6 +788,34 @@ type BaseApp struct {
 
 	extraProperties map[string]interface{}
 	rawJSON         json.RawMessage
+}
+
+func (b *BaseApp) GetDescription() *string {
+	if b == nil {
+		return nil
+	}
+	return b.Description
+}
+
+func (b *BaseApp) GetShortDescription() *string {
+	if b == nil {
+		return nil
+	}
+	return b.ShortDescription
+}
+
+func (b *BaseApp) GetCategories() []AppCategory {
+	if b == nil {
+		return nil
+	}
+	return b.Categories
+}
+
+func (b *BaseApp) GetCapabilities() []AppCapability {
+	if b == nil {
+		return nil
+	}
+	return b.Capabilities
 }
 
 func (b *BaseApp) GetID() string {
@@ -560,39 +853,11 @@ func (b *BaseApp) GetVisibility() AppVisibility {
 	return b.Visibility
 }
 
-func (b *BaseApp) GetDescription() *string {
-	if b == nil {
-		return nil
-	}
-	return b.Description
-}
-
-func (b *BaseApp) GetShortDescription() *string {
-	if b == nil {
-		return nil
-	}
-	return b.ShortDescription
-}
-
 func (b *BaseApp) GetLogoURL() *string {
 	if b == nil {
 		return nil
 	}
 	return b.LogoURL
-}
-
-func (b *BaseApp) GetCategories() []AppCategory {
-	if b == nil {
-		return nil
-	}
-	return b.Categories
-}
-
-func (b *BaseApp) GetCapabilities() []AppCapability {
-	if b == nil {
-		return nil
-	}
-	return b.Capabilities
 }
 
 func (b *BaseApp) GetIsAgentApp() *bool {
@@ -611,6 +876,34 @@ func (b *BaseApp) require(field *big.Int) {
 		b.explicitFields = big.NewInt(0)
 	}
 	b.explicitFields.Or(b.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseApp) SetDescription(description *string) {
+	b.Description = description
+	b.require(baseAppFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseApp) SetShortDescription(shortDescription *string) {
+	b.ShortDescription = shortDescription
+	b.require(baseAppFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseApp) SetCategories(categories []AppCategory) {
+	b.Categories = categories
+	b.require(baseAppFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseApp) SetCapabilities(capabilities []AppCapability) {
+	b.Capabilities = capabilities
+	b.require(baseAppFieldCapabilities)
 }
 
 // SetID sets the ID field and marks it as non-optional;
@@ -648,39 +941,11 @@ func (b *BaseApp) SetVisibility(visibility AppVisibility) {
 	b.require(baseAppFieldVisibility)
 }
 
-// SetDescription sets the Description field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseApp) SetDescription(description *string) {
-	b.Description = description
-	b.require(baseAppFieldDescription)
-}
-
-// SetShortDescription sets the ShortDescription field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseApp) SetShortDescription(shortDescription *string) {
-	b.ShortDescription = shortDescription
-	b.require(baseAppFieldShortDescription)
-}
-
 // SetLogoURL sets the LogoURL field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (b *BaseApp) SetLogoURL(logoURL *string) {
 	b.LogoURL = logoURL
 	b.require(baseAppFieldLogoURL)
-}
-
-// SetCategories sets the Categories field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseApp) SetCategories(categories []AppCategory) {
-	b.Categories = categories
-	b.require(baseAppFieldCategories)
-}
-
-// SetCapabilities sets the Capabilities field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseApp) SetCapabilities(capabilities []AppCapability) {
-	b.Capabilities = capabilities
-	b.require(baseAppFieldCapabilities)
 }
 
 // SetIsAgentApp sets the IsAgentApp field and marks it as non-optional;
@@ -731,25 +996,33 @@ func (b *BaseApp) String() string {
 
 // An app with the extra detail needed to render its page and drive installation.
 var (
-	baseDetailAppFieldID                       = big.NewInt(1 << 0)
-	baseDetailAppFieldName                     = big.NewInt(1 << 1)
-	baseDetailAppFieldDeveloperOrganizationID  = big.NewInt(1 << 2)
-	baseDetailAppFieldCreator                  = big.NewInt(1 << 3)
-	baseDetailAppFieldVisibility               = big.NewInt(1 << 4)
-	baseDetailAppFieldDescription              = big.NewInt(1 << 5)
-	baseDetailAppFieldShortDescription         = big.NewInt(1 << 6)
-	baseDetailAppFieldLogoURL                  = big.NewInt(1 << 7)
-	baseDetailAppFieldCategories               = big.NewInt(1 << 8)
-	baseDetailAppFieldCapabilities             = big.NewInt(1 << 9)
+	baseDetailAppFieldDescription              = big.NewInt(1 << 0)
+	baseDetailAppFieldShortDescription         = big.NewInt(1 << 1)
+	baseDetailAppFieldCategories               = big.NewInt(1 << 2)
+	baseDetailAppFieldCapabilities             = big.NewInt(1 << 3)
+	baseDetailAppFieldID                       = big.NewInt(1 << 4)
+	baseDetailAppFieldName                     = big.NewInt(1 << 5)
+	baseDetailAppFieldDeveloperOrganizationID  = big.NewInt(1 << 6)
+	baseDetailAppFieldCreator                  = big.NewInt(1 << 7)
+	baseDetailAppFieldVisibility               = big.NewInt(1 << 8)
+	baseDetailAppFieldLogoURL                  = big.NewInt(1 << 9)
 	baseDetailAppFieldIsAgentApp               = big.NewInt(1 << 10)
 	baseDetailAppFieldInstallationInstructions = big.NewInt(1 << 11)
 	baseDetailAppFieldInstructions             = big.NewInt(1 << 12)
-	baseDetailAppFieldPreviewURL               = big.NewInt(1 << 13)
-	baseDetailAppFieldLinks                    = big.NewInt(1 << 14)
-	baseDetailAppFieldSettingsSchema           = big.NewInt(1 << 15)
+	baseDetailAppFieldLinks                    = big.NewInt(1 << 13)
+	baseDetailAppFieldSettingsSchema           = big.NewInt(1 << 14)
+	baseDetailAppFieldPreviewURL               = big.NewInt(1 << 15)
 )
 
 type BaseDetailApp struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Unique, immutable identifier for the app, used as `appId` everywhere in the API.
 	ID string `json:"id" url:"id"`
 	// Display name shown in the app directory.
@@ -762,16 +1035,8 @@ type BaseDetailApp struct {
 	// authoring organization and any organization it has been shared with; IN_DEVELOPMENT is not
 	// yet listed.
 	Visibility AppVisibility `json:"visibility" url:"visibility"`
-	// Full description shown on the app's detail page.
-	Description *string `json:"description,omitempty" url:"description,omitempty"`
-	// One-line summary shown on the app's card in the directory listing.
-	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
 	// URL of the app's logo. Presigned and short-lived when the logo is stored by Maven.
 	LogoURL *string `json:"logoUrl,omitempty" url:"logoUrl,omitempty"`
-	// Categories the app is filed under in the directory.
-	Categories []AppCategory `json:"categories" url:"categories"`
-	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
-	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Whether this app is an auto-provisioned agent app created for a specific agent.
 	IsAgentApp *bool `json:"isAgentApp,omitempty" url:"isAgentApp,omitempty"`
 	// Guidance shown while installing the app, for example how to obtain the credentials it asks for.
@@ -779,21 +1044,49 @@ type BaseDetailApp struct {
 	InstallationInstructions *string `json:"installationInstructions,omitempty" url:"installationInstructions,omitempty"`
 	// Guidance shown once the app is installed. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders), settings included.
 	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
-	// URL of a preview image or demo for the app's detail page. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as
-	// `${appHost}` and `${settings.region}`.
-	PreviewURL *string `json:"previewUrl,omitempty" url:"previewUrl,omitempty"`
 	// Supporting links published by the author, such as documentation or a privacy policy. Their URLs
 	// may use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${appHost}`, but never settings: links are public.
 	Links []*Link `json:"links" url:"links"`
 	// The settings the app accepts. Drives the install form, and describes which values are files
 	// rather than plain values.
 	SettingsSchema SettingsSchema `json:"settingsSchema" url:"settingsSchema"`
+	// URL of a preview image or demo for the app's detail page. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as
+	// `${appHost}` and `${settings.region}`.
+	PreviewURL *string `json:"previewUrl,omitempty" url:"previewUrl,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
 
 	extraProperties map[string]interface{}
 	rawJSON         json.RawMessage
+}
+
+func (b *BaseDetailApp) GetDescription() *string {
+	if b == nil {
+		return nil
+	}
+	return b.Description
+}
+
+func (b *BaseDetailApp) GetShortDescription() *string {
+	if b == nil {
+		return nil
+	}
+	return b.ShortDescription
+}
+
+func (b *BaseDetailApp) GetCategories() []AppCategory {
+	if b == nil {
+		return nil
+	}
+	return b.Categories
+}
+
+func (b *BaseDetailApp) GetCapabilities() []AppCapability {
+	if b == nil {
+		return nil
+	}
+	return b.Capabilities
 }
 
 func (b *BaseDetailApp) GetID() string {
@@ -831,39 +1124,11 @@ func (b *BaseDetailApp) GetVisibility() AppVisibility {
 	return b.Visibility
 }
 
-func (b *BaseDetailApp) GetDescription() *string {
-	if b == nil {
-		return nil
-	}
-	return b.Description
-}
-
-func (b *BaseDetailApp) GetShortDescription() *string {
-	if b == nil {
-		return nil
-	}
-	return b.ShortDescription
-}
-
 func (b *BaseDetailApp) GetLogoURL() *string {
 	if b == nil {
 		return nil
 	}
 	return b.LogoURL
-}
-
-func (b *BaseDetailApp) GetCategories() []AppCategory {
-	if b == nil {
-		return nil
-	}
-	return b.Categories
-}
-
-func (b *BaseDetailApp) GetCapabilities() []AppCapability {
-	if b == nil {
-		return nil
-	}
-	return b.Capabilities
 }
 
 func (b *BaseDetailApp) GetIsAgentApp() *bool {
@@ -887,13 +1152,6 @@ func (b *BaseDetailApp) GetInstructions() *string {
 	return b.Instructions
 }
 
-func (b *BaseDetailApp) GetPreviewURL() *string {
-	if b == nil {
-		return nil
-	}
-	return b.PreviewURL
-}
-
 func (b *BaseDetailApp) GetLinks() []*Link {
 	if b == nil {
 		return nil
@@ -908,6 +1166,13 @@ func (b *BaseDetailApp) GetSettingsSchema() SettingsSchema {
 	return b.SettingsSchema
 }
 
+func (b *BaseDetailApp) GetPreviewURL() *string {
+	if b == nil {
+		return nil
+	}
+	return b.PreviewURL
+}
+
 func (b *BaseDetailApp) GetExtraProperties() map[string]interface{} {
 	return b.extraProperties
 }
@@ -917,6 +1182,34 @@ func (b *BaseDetailApp) require(field *big.Int) {
 		b.explicitFields = big.NewInt(0)
 	}
 	b.explicitFields.Or(b.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseDetailApp) SetDescription(description *string) {
+	b.Description = description
+	b.require(baseDetailAppFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseDetailApp) SetShortDescription(shortDescription *string) {
+	b.ShortDescription = shortDescription
+	b.require(baseDetailAppFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseDetailApp) SetCategories(categories []AppCategory) {
+	b.Categories = categories
+	b.require(baseDetailAppFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseDetailApp) SetCapabilities(capabilities []AppCapability) {
+	b.Capabilities = capabilities
+	b.require(baseDetailAppFieldCapabilities)
 }
 
 // SetID sets the ID field and marks it as non-optional;
@@ -954,39 +1247,11 @@ func (b *BaseDetailApp) SetVisibility(visibility AppVisibility) {
 	b.require(baseDetailAppFieldVisibility)
 }
 
-// SetDescription sets the Description field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseDetailApp) SetDescription(description *string) {
-	b.Description = description
-	b.require(baseDetailAppFieldDescription)
-}
-
-// SetShortDescription sets the ShortDescription field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseDetailApp) SetShortDescription(shortDescription *string) {
-	b.ShortDescription = shortDescription
-	b.require(baseDetailAppFieldShortDescription)
-}
-
 // SetLogoURL sets the LogoURL field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (b *BaseDetailApp) SetLogoURL(logoURL *string) {
 	b.LogoURL = logoURL
 	b.require(baseDetailAppFieldLogoURL)
-}
-
-// SetCategories sets the Categories field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseDetailApp) SetCategories(categories []AppCategory) {
-	b.Categories = categories
-	b.require(baseDetailAppFieldCategories)
-}
-
-// SetCapabilities sets the Capabilities field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseDetailApp) SetCapabilities(capabilities []AppCapability) {
-	b.Capabilities = capabilities
-	b.require(baseDetailAppFieldCapabilities)
 }
 
 // SetIsAgentApp sets the IsAgentApp field and marks it as non-optional;
@@ -1010,13 +1275,6 @@ func (b *BaseDetailApp) SetInstructions(instructions *string) {
 	b.require(baseDetailAppFieldInstructions)
 }
 
-// SetPreviewURL sets the PreviewURL field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (b *BaseDetailApp) SetPreviewURL(previewURL *string) {
-	b.PreviewURL = previewURL
-	b.require(baseDetailAppFieldPreviewURL)
-}
-
 // SetLinks sets the Links field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (b *BaseDetailApp) SetLinks(links []*Link) {
@@ -1029,6 +1287,13 @@ func (b *BaseDetailApp) SetLinks(links []*Link) {
 func (b *BaseDetailApp) SetSettingsSchema(settingsSchema SettingsSchema) {
 	b.SettingsSchema = settingsSchema
 	b.require(baseDetailAppFieldSettingsSchema)
+}
+
+// SetPreviewURL sets the PreviewURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BaseDetailApp) SetPreviewURL(previewURL *string) {
+	b.PreviewURL = previewURL
+	b.require(baseDetailAppFieldPreviewURL)
 }
 
 func (b *BaseDetailApp) UnmarshalJSON(data []byte) error {
@@ -1526,21 +1791,29 @@ func (l *Link) String() string {
 
 // A minimal app definition used when rendering the main app directory page
 var (
-	marketplaceAppFieldID                      = big.NewInt(1 << 0)
-	marketplaceAppFieldName                    = big.NewInt(1 << 1)
-	marketplaceAppFieldDeveloperOrganizationID = big.NewInt(1 << 2)
-	marketplaceAppFieldCreator                 = big.NewInt(1 << 3)
-	marketplaceAppFieldVisibility              = big.NewInt(1 << 4)
-	marketplaceAppFieldDescription             = big.NewInt(1 << 5)
-	marketplaceAppFieldShortDescription        = big.NewInt(1 << 6)
-	marketplaceAppFieldLogoURL                 = big.NewInt(1 << 7)
-	marketplaceAppFieldCategories              = big.NewInt(1 << 8)
-	marketplaceAppFieldCapabilities            = big.NewInt(1 << 9)
+	marketplaceAppFieldDescription             = big.NewInt(1 << 0)
+	marketplaceAppFieldShortDescription        = big.NewInt(1 << 1)
+	marketplaceAppFieldCategories              = big.NewInt(1 << 2)
+	marketplaceAppFieldCapabilities            = big.NewInt(1 << 3)
+	marketplaceAppFieldID                      = big.NewInt(1 << 4)
+	marketplaceAppFieldName                    = big.NewInt(1 << 5)
+	marketplaceAppFieldDeveloperOrganizationID = big.NewInt(1 << 6)
+	marketplaceAppFieldCreator                 = big.NewInt(1 << 7)
+	marketplaceAppFieldVisibility              = big.NewInt(1 << 8)
+	marketplaceAppFieldLogoURL                 = big.NewInt(1 << 9)
 	marketplaceAppFieldIsAgentApp              = big.NewInt(1 << 10)
 	marketplaceAppFieldInstalled               = big.NewInt(1 << 11)
 )
 
 type MarketplaceApp struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Unique, immutable identifier for the app, used as `appId` everywhere in the API.
 	ID string `json:"id" url:"id"`
 	// Display name shown in the app directory.
@@ -1553,16 +1826,8 @@ type MarketplaceApp struct {
 	// authoring organization and any organization it has been shared with; IN_DEVELOPMENT is not
 	// yet listed.
 	Visibility AppVisibility `json:"visibility" url:"visibility"`
-	// Full description shown on the app's detail page.
-	Description *string `json:"description,omitempty" url:"description,omitempty"`
-	// One-line summary shown on the app's card in the directory listing.
-	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
 	// URL of the app's logo. Presigned and short-lived when the logo is stored by Maven.
 	LogoURL *string `json:"logoUrl,omitempty" url:"logoUrl,omitempty"`
-	// Categories the app is filed under in the directory.
-	Categories []AppCategory `json:"categories" url:"categories"`
-	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
-	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Whether this app is an auto-provisioned agent app created for a specific agent.
 	IsAgentApp *bool `json:"isAgentApp,omitempty" url:"isAgentApp,omitempty"`
 	// Whether this app is currently installed on the agent the request was scoped to.
@@ -1573,6 +1838,34 @@ type MarketplaceApp struct {
 
 	extraProperties map[string]interface{}
 	rawJSON         json.RawMessage
+}
+
+func (m *MarketplaceApp) GetDescription() *string {
+	if m == nil {
+		return nil
+	}
+	return m.Description
+}
+
+func (m *MarketplaceApp) GetShortDescription() *string {
+	if m == nil {
+		return nil
+	}
+	return m.ShortDescription
+}
+
+func (m *MarketplaceApp) GetCategories() []AppCategory {
+	if m == nil {
+		return nil
+	}
+	return m.Categories
+}
+
+func (m *MarketplaceApp) GetCapabilities() []AppCapability {
+	if m == nil {
+		return nil
+	}
+	return m.Capabilities
 }
 
 func (m *MarketplaceApp) GetID() string {
@@ -1610,39 +1903,11 @@ func (m *MarketplaceApp) GetVisibility() AppVisibility {
 	return m.Visibility
 }
 
-func (m *MarketplaceApp) GetDescription() *string {
-	if m == nil {
-		return nil
-	}
-	return m.Description
-}
-
-func (m *MarketplaceApp) GetShortDescription() *string {
-	if m == nil {
-		return nil
-	}
-	return m.ShortDescription
-}
-
 func (m *MarketplaceApp) GetLogoURL() *string {
 	if m == nil {
 		return nil
 	}
 	return m.LogoURL
-}
-
-func (m *MarketplaceApp) GetCategories() []AppCategory {
-	if m == nil {
-		return nil
-	}
-	return m.Categories
-}
-
-func (m *MarketplaceApp) GetCapabilities() []AppCapability {
-	if m == nil {
-		return nil
-	}
-	return m.Capabilities
 }
 
 func (m *MarketplaceApp) GetIsAgentApp() *bool {
@@ -1668,6 +1933,34 @@ func (m *MarketplaceApp) require(field *big.Int) {
 		m.explicitFields = big.NewInt(0)
 	}
 	m.explicitFields.Or(m.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceApp) SetDescription(description *string) {
+	m.Description = description
+	m.require(marketplaceAppFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceApp) SetShortDescription(shortDescription *string) {
+	m.ShortDescription = shortDescription
+	m.require(marketplaceAppFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceApp) SetCategories(categories []AppCategory) {
+	m.Categories = categories
+	m.require(marketplaceAppFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceApp) SetCapabilities(capabilities []AppCapability) {
+	m.Capabilities = capabilities
+	m.require(marketplaceAppFieldCapabilities)
 }
 
 // SetID sets the ID field and marks it as non-optional;
@@ -1705,39 +1998,11 @@ func (m *MarketplaceApp) SetVisibility(visibility AppVisibility) {
 	m.require(marketplaceAppFieldVisibility)
 }
 
-// SetDescription sets the Description field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceApp) SetDescription(description *string) {
-	m.Description = description
-	m.require(marketplaceAppFieldDescription)
-}
-
-// SetShortDescription sets the ShortDescription field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceApp) SetShortDescription(shortDescription *string) {
-	m.ShortDescription = shortDescription
-	m.require(marketplaceAppFieldShortDescription)
-}
-
 // SetLogoURL sets the LogoURL field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (m *MarketplaceApp) SetLogoURL(logoURL *string) {
 	m.LogoURL = logoURL
 	m.require(marketplaceAppFieldLogoURL)
-}
-
-// SetCategories sets the Categories field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceApp) SetCategories(categories []AppCategory) {
-	m.Categories = categories
-	m.require(marketplaceAppFieldCategories)
-}
-
-// SetCapabilities sets the Capabilities field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceApp) SetCapabilities(capabilities []AppCapability) {
-	m.Capabilities = capabilities
-	m.require(marketplaceAppFieldCapabilities)
 }
 
 // SetIsAgentApp sets the IsAgentApp field and marks it as non-optional;
@@ -1798,27 +2063,35 @@ func (m *MarketplaceApp) String() string {
 // and, once the app is installed, so does the previewUrl. Before the app is installed, settings
 // placeholders in the instructions are left as written, such as `${settings.region}`. See [Placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders).
 var (
-	marketplaceAppDetailFieldID                       = big.NewInt(1 << 0)
-	marketplaceAppDetailFieldName                     = big.NewInt(1 << 1)
-	marketplaceAppDetailFieldDeveloperOrganizationID  = big.NewInt(1 << 2)
-	marketplaceAppDetailFieldCreator                  = big.NewInt(1 << 3)
-	marketplaceAppDetailFieldVisibility               = big.NewInt(1 << 4)
-	marketplaceAppDetailFieldDescription              = big.NewInt(1 << 5)
-	marketplaceAppDetailFieldShortDescription         = big.NewInt(1 << 6)
-	marketplaceAppDetailFieldLogoURL                  = big.NewInt(1 << 7)
-	marketplaceAppDetailFieldCategories               = big.NewInt(1 << 8)
-	marketplaceAppDetailFieldCapabilities             = big.NewInt(1 << 9)
+	marketplaceAppDetailFieldDescription              = big.NewInt(1 << 0)
+	marketplaceAppDetailFieldShortDescription         = big.NewInt(1 << 1)
+	marketplaceAppDetailFieldCategories               = big.NewInt(1 << 2)
+	marketplaceAppDetailFieldCapabilities             = big.NewInt(1 << 3)
+	marketplaceAppDetailFieldID                       = big.NewInt(1 << 4)
+	marketplaceAppDetailFieldName                     = big.NewInt(1 << 5)
+	marketplaceAppDetailFieldDeveloperOrganizationID  = big.NewInt(1 << 6)
+	marketplaceAppDetailFieldCreator                  = big.NewInt(1 << 7)
+	marketplaceAppDetailFieldVisibility               = big.NewInt(1 << 8)
+	marketplaceAppDetailFieldLogoURL                  = big.NewInt(1 << 9)
 	marketplaceAppDetailFieldIsAgentApp               = big.NewInt(1 << 10)
 	marketplaceAppDetailFieldInstallationInstructions = big.NewInt(1 << 11)
 	marketplaceAppDetailFieldInstructions             = big.NewInt(1 << 12)
-	marketplaceAppDetailFieldPreviewURL               = big.NewInt(1 << 13)
-	marketplaceAppDetailFieldLinks                    = big.NewInt(1 << 14)
-	marketplaceAppDetailFieldSettingsSchema           = big.NewInt(1 << 15)
+	marketplaceAppDetailFieldLinks                    = big.NewInt(1 << 13)
+	marketplaceAppDetailFieldSettingsSchema           = big.NewInt(1 << 14)
+	marketplaceAppDetailFieldPreviewURL               = big.NewInt(1 << 15)
 	marketplaceAppDetailFieldInstalled                = big.NewInt(1 << 16)
 	marketplaceAppDetailFieldSettings                 = big.NewInt(1 << 17)
 )
 
 type MarketplaceAppDetail struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Unique, immutable identifier for the app, used as `appId` everywhere in the API.
 	ID string `json:"id" url:"id"`
 	// Display name shown in the app directory.
@@ -1831,16 +2104,8 @@ type MarketplaceAppDetail struct {
 	// authoring organization and any organization it has been shared with; IN_DEVELOPMENT is not
 	// yet listed.
 	Visibility AppVisibility `json:"visibility" url:"visibility"`
-	// Full description shown on the app's detail page.
-	Description *string `json:"description,omitempty" url:"description,omitempty"`
-	// One-line summary shown on the app's card in the directory listing.
-	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
 	// URL of the app's logo. Presigned and short-lived when the logo is stored by Maven.
 	LogoURL *string `json:"logoUrl,omitempty" url:"logoUrl,omitempty"`
-	// Categories the app is filed under in the directory.
-	Categories []AppCategory `json:"categories" url:"categories"`
-	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
-	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
 	// Whether this app is an auto-provisioned agent app created for a specific agent.
 	IsAgentApp *bool `json:"isAgentApp,omitempty" url:"isAgentApp,omitempty"`
 	// Guidance shown while installing the app, for example how to obtain the credentials it asks for.
@@ -1848,20 +2113,21 @@ type MarketplaceAppDetail struct {
 	InstallationInstructions *string `json:"installationInstructions,omitempty" url:"installationInstructions,omitempty"`
 	// Guidance shown once the app is installed. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders), settings included.
 	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
-	// URL of a preview image or demo for the app's detail page. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as
-	// `${appHost}` and `${settings.region}`.
-	PreviewURL *string `json:"previewUrl,omitempty" url:"previewUrl,omitempty"`
 	// Supporting links published by the author, such as documentation or a privacy policy. Their URLs
 	// may use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${appHost}`, but never settings: links are public.
 	Links []*Link `json:"links" url:"links"`
 	// The settings the app accepts. Drives the install form, and describes which values are files
 	// rather than plain values.
 	SettingsSchema SettingsSchema `json:"settingsSchema" url:"settingsSchema"`
+	// URL of a preview image or demo for the app's detail page. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as
+	// `${appHost}` and `${settings.region}`.
+	PreviewURL *string `json:"previewUrl,omitempty" url:"previewUrl,omitempty"`
 	// Whether this app is currently installed on the agent the request was scoped to.
 	Installed AppInstalled `json:"installed" url:"installed"`
 	// The installation's stored configuration, as an object keyed by setting key. Present only
 	// when the app is installed on this agent. The keys mirror the app's `settingsSchema`, and a
-	// key is absent when it has never been set.
+	// key is absent when it has never been set, except `image` and `section` keys, which are
+	// always present.
 	//
 	// Values nest the way the schema does: a `section` entry holds an object of its fields, a
 	// `oneOf` entry an object of the selected option's fields alongside its `type` discriminator,
@@ -1869,7 +2135,9 @@ type MarketplaceAppDetail struct {
 	//
 	// Two entry types do not return what is stored:
 	//
-	//   - `image` entries return a short-lived presigned download URL, never the file's bytes.
+	//   - `image` entries return a short-lived presigned download URL, never the file's bytes. The
+	//     URL is returned whether or not a file was ever uploaded, so it does not show that an
+	//     image is set. Only an image that was removed returns an empty string.
 	//   - `oauth` entries return `accessToken` redacted, with `scopes` and `status` intact, so the
 	//     connection still reads as connected without exposing the token.
 	//
@@ -1889,6 +2157,34 @@ type MarketplaceAppDetail struct {
 
 	extraProperties map[string]interface{}
 	rawJSON         json.RawMessage
+}
+
+func (m *MarketplaceAppDetail) GetDescription() *string {
+	if m == nil {
+		return nil
+	}
+	return m.Description
+}
+
+func (m *MarketplaceAppDetail) GetShortDescription() *string {
+	if m == nil {
+		return nil
+	}
+	return m.ShortDescription
+}
+
+func (m *MarketplaceAppDetail) GetCategories() []AppCategory {
+	if m == nil {
+		return nil
+	}
+	return m.Categories
+}
+
+func (m *MarketplaceAppDetail) GetCapabilities() []AppCapability {
+	if m == nil {
+		return nil
+	}
+	return m.Capabilities
 }
 
 func (m *MarketplaceAppDetail) GetID() string {
@@ -1926,39 +2222,11 @@ func (m *MarketplaceAppDetail) GetVisibility() AppVisibility {
 	return m.Visibility
 }
 
-func (m *MarketplaceAppDetail) GetDescription() *string {
-	if m == nil {
-		return nil
-	}
-	return m.Description
-}
-
-func (m *MarketplaceAppDetail) GetShortDescription() *string {
-	if m == nil {
-		return nil
-	}
-	return m.ShortDescription
-}
-
 func (m *MarketplaceAppDetail) GetLogoURL() *string {
 	if m == nil {
 		return nil
 	}
 	return m.LogoURL
-}
-
-func (m *MarketplaceAppDetail) GetCategories() []AppCategory {
-	if m == nil {
-		return nil
-	}
-	return m.Categories
-}
-
-func (m *MarketplaceAppDetail) GetCapabilities() []AppCapability {
-	if m == nil {
-		return nil
-	}
-	return m.Capabilities
 }
 
 func (m *MarketplaceAppDetail) GetIsAgentApp() *bool {
@@ -1982,13 +2250,6 @@ func (m *MarketplaceAppDetail) GetInstructions() *string {
 	return m.Instructions
 }
 
-func (m *MarketplaceAppDetail) GetPreviewURL() *string {
-	if m == nil {
-		return nil
-	}
-	return m.PreviewURL
-}
-
 func (m *MarketplaceAppDetail) GetLinks() []*Link {
 	if m == nil {
 		return nil
@@ -2001,6 +2262,13 @@ func (m *MarketplaceAppDetail) GetSettingsSchema() SettingsSchema {
 		return nil
 	}
 	return m.SettingsSchema
+}
+
+func (m *MarketplaceAppDetail) GetPreviewURL() *string {
+	if m == nil {
+		return nil
+	}
+	return m.PreviewURL
 }
 
 func (m *MarketplaceAppDetail) GetInstalled() AppInstalled {
@@ -2026,6 +2294,34 @@ func (m *MarketplaceAppDetail) require(field *big.Int) {
 		m.explicitFields = big.NewInt(0)
 	}
 	m.explicitFields.Or(m.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceAppDetail) SetDescription(description *string) {
+	m.Description = description
+	m.require(marketplaceAppDetailFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceAppDetail) SetShortDescription(shortDescription *string) {
+	m.ShortDescription = shortDescription
+	m.require(marketplaceAppDetailFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceAppDetail) SetCategories(categories []AppCategory) {
+	m.Categories = categories
+	m.require(marketplaceAppDetailFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceAppDetail) SetCapabilities(capabilities []AppCapability) {
+	m.Capabilities = capabilities
+	m.require(marketplaceAppDetailFieldCapabilities)
 }
 
 // SetID sets the ID field and marks it as non-optional;
@@ -2063,39 +2359,11 @@ func (m *MarketplaceAppDetail) SetVisibility(visibility AppVisibility) {
 	m.require(marketplaceAppDetailFieldVisibility)
 }
 
-// SetDescription sets the Description field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceAppDetail) SetDescription(description *string) {
-	m.Description = description
-	m.require(marketplaceAppDetailFieldDescription)
-}
-
-// SetShortDescription sets the ShortDescription field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceAppDetail) SetShortDescription(shortDescription *string) {
-	m.ShortDescription = shortDescription
-	m.require(marketplaceAppDetailFieldShortDescription)
-}
-
 // SetLogoURL sets the LogoURL field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (m *MarketplaceAppDetail) SetLogoURL(logoURL *string) {
 	m.LogoURL = logoURL
 	m.require(marketplaceAppDetailFieldLogoURL)
-}
-
-// SetCategories sets the Categories field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceAppDetail) SetCategories(categories []AppCategory) {
-	m.Categories = categories
-	m.require(marketplaceAppDetailFieldCategories)
-}
-
-// SetCapabilities sets the Capabilities field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceAppDetail) SetCapabilities(capabilities []AppCapability) {
-	m.Capabilities = capabilities
-	m.require(marketplaceAppDetailFieldCapabilities)
 }
 
 // SetIsAgentApp sets the IsAgentApp field and marks it as non-optional;
@@ -2119,13 +2387,6 @@ func (m *MarketplaceAppDetail) SetInstructions(instructions *string) {
 	m.require(marketplaceAppDetailFieldInstructions)
 }
 
-// SetPreviewURL sets the PreviewURL field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (m *MarketplaceAppDetail) SetPreviewURL(previewURL *string) {
-	m.PreviewURL = previewURL
-	m.require(marketplaceAppDetailFieldPreviewURL)
-}
-
 // SetLinks sets the Links field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (m *MarketplaceAppDetail) SetLinks(links []*Link) {
@@ -2138,6 +2399,13 @@ func (m *MarketplaceAppDetail) SetLinks(links []*Link) {
 func (m *MarketplaceAppDetail) SetSettingsSchema(settingsSchema SettingsSchema) {
 	m.SettingsSchema = settingsSchema
 	m.require(marketplaceAppDetailFieldSettingsSchema)
+}
+
+// SetPreviewURL sets the PreviewURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (m *MarketplaceAppDetail) SetPreviewURL(previewURL *string) {
+	m.PreviewURL = previewURL
+	m.require(marketplaceAppDetailFieldPreviewURL)
 }
 
 // SetInstalled sets the Installed field and marks it as non-optional;

@@ -8,6 +8,7 @@ import (
 	agentvariants "github.com/mavenagi/mavenagi-go/agentvariants"
 	analytics "github.com/mavenagi/mavenagi-go/analytics"
 	appdirectory "github.com/mavenagi/mavenagi-go/appdirectory"
+	apps "github.com/mavenagi/mavenagi-go/apps"
 	appsettings "github.com/mavenagi/mavenagi-go/appsettings"
 	assets "github.com/mavenagi/mavenagi-go/assets"
 	capabilities "github.com/mavenagi/mavenagi-go/capabilities"
@@ -39,6 +40,7 @@ type MavenAGI struct {
 	Analytics            *analytics.Client
 	AppDirectory         *appdirectory.Client
 	AppSettings          *appsettings.Client
+	Apps                 *apps.Client
 	Assets               *assets.Client
 	Capabilities         *capabilities.Client
 	Charters             *charters.Client
@@ -80,6 +82,7 @@ func NewMavenAGI(opts ...option.RequestOption) *MavenAGI {
 		Analytics:            analytics.NewClient(options),
 		AppDirectory:         appdirectory.NewClient(options),
 		AppSettings:          appsettings.NewClient(options),
+		Apps:                 apps.NewClient(options),
 		Assets:               assets.NewClient(options),
 		Capabilities:         capabilities.NewClient(options),
 		Charters:             charters.NewClient(options),

@@ -11,12 +11,13 @@ import (
 )
 
 var (
-	partialUpdateRequestFieldAppID     = big.NewInt(1 << 0)
-	partialUpdateRequestFieldEnabled   = big.NewInt(1 << 1)
-	partialUpdateRequestFieldCondition = big.NewInt(1 << 2)
-	partialUpdateRequestFieldSchedule  = big.NewInt(1 << 3)
-	partialUpdateRequestFieldWait      = big.NewInt(1 << 4)
-	partialUpdateRequestFieldRateLimit = big.NewInt(1 << 5)
+	partialUpdateRequestFieldAppID           = big.NewInt(1 << 0)
+	partialUpdateRequestFieldEnabled         = big.NewInt(1 << 1)
+	partialUpdateRequestFieldCondition       = big.NewInt(1 << 2)
+	partialUpdateRequestFieldSchedule        = big.NewInt(1 << 3)
+	partialUpdateRequestFieldWait            = big.NewInt(1 << 4)
+	partialUpdateRequestFieldRateLimit       = big.NewInt(1 << 5)
+	partialUpdateRequestFieldFunctionBinding = big.NewInt(1 << 6)
 )
 
 type PartialUpdateRequest struct {
@@ -32,6 +33,9 @@ type PartialUpdateRequest struct {
 	Wait *TriggerWait `json:"wait,omitempty" url:"-"`
 	// Caps how often the trigger is delivered. Omitted leaves the rate limit alone; an explicit null removes it.
 	RateLimit *TriggerRateLimit `json:"rateLimit,omitempty" url:"-"`
+	// The Function version to bind this trigger to. A null value unbinds it, so the app's
+	// own handler runs it again.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -84,6 +88,13 @@ func (p *PartialUpdateRequest) SetWait(wait *TriggerWait) {
 func (p *PartialUpdateRequest) SetRateLimit(rateLimit *TriggerRateLimit) {
 	p.RateLimit = rateLimit
 	p.require(partialUpdateRequestFieldRateLimit)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PartialUpdateRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	p.FunctionBinding = functionBinding
+	p.require(partialUpdateRequestFieldFunctionBinding)
 }
 
 // Fires `after` the last matching event for the same entity. Each new matching event restarts
@@ -461,14 +472,15 @@ func (e *EventTriggerBase) String() string {
 }
 
 var (
-	eventTriggerRequestFieldType        = big.NewInt(1 << 0)
-	eventTriggerRequestFieldCondition   = big.NewInt(1 << 1)
-	eventTriggerRequestFieldSchedule    = big.NewInt(1 << 2)
-	eventTriggerRequestFieldWait        = big.NewInt(1 << 3)
-	eventTriggerRequestFieldRateLimit   = big.NewInt(1 << 4)
-	eventTriggerRequestFieldName        = big.NewInt(1 << 5)
-	eventTriggerRequestFieldDescription = big.NewInt(1 << 6)
-	eventTriggerRequestFieldTriggerID   = big.NewInt(1 << 7)
+	eventTriggerRequestFieldType            = big.NewInt(1 << 0)
+	eventTriggerRequestFieldCondition       = big.NewInt(1 << 1)
+	eventTriggerRequestFieldSchedule        = big.NewInt(1 << 2)
+	eventTriggerRequestFieldWait            = big.NewInt(1 << 3)
+	eventTriggerRequestFieldRateLimit       = big.NewInt(1 << 4)
+	eventTriggerRequestFieldName            = big.NewInt(1 << 5)
+	eventTriggerRequestFieldDescription     = big.NewInt(1 << 6)
+	eventTriggerRequestFieldTriggerID       = big.NewInt(1 << 7)
+	eventTriggerRequestFieldFunctionBinding = big.NewInt(1 << 8)
 )
 
 type EventTriggerRequest struct {
@@ -510,6 +522,9 @@ type EventTriggerRequest struct {
 	Description string `json:"description" url:"description"`
 	// ID that uniquely identifies this event trigger
 	TriggerID *EntityIDBase `json:"triggerId" url:"triggerId"`
+	// The Function version to bind this trigger to. A bound trigger runs exactly this version.
+	// Omitting it keeps the trigger's existing binding.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -572,6 +587,13 @@ func (e *EventTriggerRequest) GetTriggerID() *EntityIDBase {
 		return nil
 	}
 	return e.TriggerID
+}
+
+func (e *EventTriggerRequest) GetFunctionBinding() *FunctionVersionBinding {
+	if e == nil {
+		return nil
+	}
+	return e.FunctionBinding
 }
 
 func (e *EventTriggerRequest) GetExtraProperties() map[string]interface{} {
@@ -641,6 +663,13 @@ func (e *EventTriggerRequest) SetTriggerID(triggerID *EntityIDBase) {
 	e.require(eventTriggerRequestFieldTriggerID)
 }
 
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	e.FunctionBinding = functionBinding
+	e.require(eventTriggerRequestFieldFunctionBinding)
+}
+
 func (e *EventTriggerRequest) UnmarshalJSON(data []byte) error {
 	type unmarshaler EventTriggerRequest
 	var value unmarshaler
@@ -681,22 +710,23 @@ func (e *EventTriggerRequest) String() string {
 }
 
 var (
-	eventTriggerResponseFieldType         = big.NewInt(1 << 0)
-	eventTriggerResponseFieldCondition    = big.NewInt(1 << 1)
-	eventTriggerResponseFieldSchedule     = big.NewInt(1 << 2)
-	eventTriggerResponseFieldWait         = big.NewInt(1 << 3)
-	eventTriggerResponseFieldRateLimit    = big.NewInt(1 << 4)
-	eventTriggerResponseFieldName         = big.NewInt(1 << 5)
-	eventTriggerResponseFieldDescription  = big.NewInt(1 << 6)
-	eventTriggerResponseFieldCreatedAt    = big.NewInt(1 << 7)
-	eventTriggerResponseFieldUpdatedAt    = big.NewInt(1 << 8)
-	eventTriggerResponseFieldStatus       = big.NewInt(1 << 9)
-	eventTriggerResponseFieldCreatedBy    = big.NewInt(1 << 10)
-	eventTriggerResponseFieldUpdatedBy    = big.NewInt(1 << 11)
-	eventTriggerResponseFieldTriggerID    = big.NewInt(1 << 12)
-	eventTriggerResponseFieldEnabled      = big.NewInt(1 << 13)
-	eventTriggerResponseFieldNextFireAt   = big.NewInt(1 << 14)
-	eventTriggerResponseFieldTimingActive = big.NewInt(1 << 15)
+	eventTriggerResponseFieldType            = big.NewInt(1 << 0)
+	eventTriggerResponseFieldCondition       = big.NewInt(1 << 1)
+	eventTriggerResponseFieldSchedule        = big.NewInt(1 << 2)
+	eventTriggerResponseFieldWait            = big.NewInt(1 << 3)
+	eventTriggerResponseFieldRateLimit       = big.NewInt(1 << 4)
+	eventTriggerResponseFieldName            = big.NewInt(1 << 5)
+	eventTriggerResponseFieldDescription     = big.NewInt(1 << 6)
+	eventTriggerResponseFieldCreatedAt       = big.NewInt(1 << 7)
+	eventTriggerResponseFieldUpdatedAt       = big.NewInt(1 << 8)
+	eventTriggerResponseFieldStatus          = big.NewInt(1 << 9)
+	eventTriggerResponseFieldCreatedBy       = big.NewInt(1 << 10)
+	eventTriggerResponseFieldUpdatedBy       = big.NewInt(1 << 11)
+	eventTriggerResponseFieldTriggerID       = big.NewInt(1 << 12)
+	eventTriggerResponseFieldEnabled         = big.NewInt(1 << 13)
+	eventTriggerResponseFieldFunctionBinding = big.NewInt(1 << 14)
+	eventTriggerResponseFieldNextFireAt      = big.NewInt(1 << 15)
+	eventTriggerResponseFieldTimingActive    = big.NewInt(1 << 16)
 )
 
 type EventTriggerResponse struct {
@@ -754,6 +784,8 @@ type EventTriggerResponse struct {
 	//
 	// Whether this trigger will be called by Maven.
 	Enabled bool `json:"enabled" url:"enabled"`
+	// The Function version this trigger runs. Absent when the app's own handler runs it.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 	// When a scheduled trigger is next due, approximately. Absent for event triggers, for a
 	// disabled or uninstalled trigger, and for a schedule that has ended (past `endAt`, or
 	// after `maxFires` fires).
@@ -866,6 +898,13 @@ func (e *EventTriggerResponse) GetEnabled() bool {
 		return false
 	}
 	return e.Enabled
+}
+
+func (e *EventTriggerResponse) GetFunctionBinding() *FunctionVersionBinding {
+	if e == nil {
+		return nil
+	}
+	return e.FunctionBinding
 }
 
 func (e *EventTriggerResponse) GetNextFireAt() *time.Time {
@@ -989,6 +1028,13 @@ func (e *EventTriggerResponse) SetTriggerID(triggerID *EntityID) {
 func (e *EventTriggerResponse) SetEnabled(enabled bool) {
 	e.Enabled = enabled
 	e.require(eventTriggerResponseFieldEnabled)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (e *EventTriggerResponse) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	e.FunctionBinding = functionBinding
+	e.require(eventTriggerResponseFieldFunctionBinding)
 }
 
 // SetNextFireAt sets the NextFireAt field and marks it as non-optional;
