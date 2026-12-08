@@ -42,6 +42,29 @@ func NewClient(options *core.RequestOptions) *Client {
 	}
 }
 
+// Search for organizations across Maven, sorted by organization ID, ascending unless
+// `sortDesc` is true. An organization is returned whether or not it has agents.
+// A page holds at most 1000 organizations.
+//
+// Only Maven staff hold this permission.
+//
+// <Note>**Required permission:** `read:all-organizations`</Note>
+func (c *Client) Search(
+	ctx context.Context,
+	request *mavenagigo.OrganizationsSearchRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.OrganizationsSearchResponse, error) {
+	response, err := c.WithRawResponse.Search(
+		ctx,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
 // Create a new organization.
 //
 // Only Maven staff hold this permission.

@@ -67,3 +67,29 @@ func (c *Client) CreateOrUpdate(
 	}
 	return response.Body, nil
 }
+
+// Update a Conversation Kickoff's Function binding: bind it to another version of its
+// Function, such as a newer release or an earlier one, or unbind it.
+//
+// The `appId` field can be provided to update a kickoff owned by a different app. All other
+// fields overwrite the existing value only if provided.
+//
+// <Note>**Required permission:** `edit:agents`</Note>
+func (c *Client) Patch(
+	ctx context.Context,
+	// The reference ID of the Conversation Kickoff to patch.
+	kickoffReferenceID string,
+	request *mavenagigo.PatchConversationKickoffRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.ConversationKickoff, error) {
+	response, err := c.WithRawResponse.Patch(
+		ctx,
+		kickoffReferenceID,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}

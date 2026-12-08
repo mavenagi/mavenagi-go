@@ -9660,7 +9660,7 @@ type ConversationAudience struct {
 	// Any of the agent's users may take part in the conversation. Equivalent to omitting `audience`.
 	AllUsers *AllUsersConversationAudience
 	// Only the listed users may take part in the conversation. A `USER` message from anyone else is
-	// rejected with a 400 on `ask`, `askStream` and `appendNewMessages`, and on the `initialize` that
+	// rejected with a 400 on `ask`, `askSync`, `askStream` and `appendNewMessages`, and on the `initialize` that
 	// creates the conversation; a repeat `initialize` saves no messages. Messages from human agents and
 	// external systems are not checked, and voice caller messages are not checked yet.
 	Users *UsersConversationAudience
@@ -17670,8 +17670,9 @@ func (f *FieldError) String() string {
 	return fmt.Sprintf("%#v", f)
 }
 
-// Binds a capability to one version of a Function. Both IDs carry the Function's app, which
-// must be the capability's own app.
+// Binds a capability to one version of a Function. Both IDs carry the Function's app. That app
+// is the capability's own app or an app installed on the capability's agent. The capability runs
+// as the Function's app, with that app's installation settings and permissions.
 var (
 	functionVersionBindingFieldFunctionID = big.NewInt(1 << 0)
 	functionVersionBindingFieldVersionID  = big.NewInt(1 << 1)
@@ -30848,6 +30849,7 @@ var (
 	systemEventFieldExecutionMode = big.NewInt(1 << 5)
 	systemEventFieldEventName     = big.NewInt(1 << 6)
 	systemEventFieldID            = big.NewInt(1 << 7)
+	systemEventFieldLeveledID     = big.NewInt(1 << 8)
 )
 
 type SystemEvent struct {
@@ -30862,8 +30864,13 @@ type SystemEvent struct {
 	ExecutionMode *ExecutionMode `json:"executionMode,omitempty" url:"executionMode,omitempty"`
 	// The name of the event
 	EventName SystemEventName `json:"eventName" url:"eventName"`
-	// The unique ID of the event
-	ID *EntityID `json:"id" url:"id"`
+	// The unique ID of the event. Use `leveledId`. An organization's own event, which belongs to
+	// none of its agents, has none.
+	ID *EntityID `json:"id,omitempty" url:"id,omitempty"`
+	// The unique ID of the event, with the level it lives at: `AGENT`, or `ORGANIZATION` for an
+	// organization's own event, which only a search or get made without an agent returns. Set on
+	// every event a search, get, or create returns; event hooks don't carry it yet.
+	LeveledID *LeveledEntityID `json:"leveledId,omitempty" url:"leveledId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -30926,6 +30933,13 @@ func (s *SystemEvent) GetID() *EntityID {
 		return nil
 	}
 	return s.ID
+}
+
+func (s *SystemEvent) GetLeveledID() *LeveledEntityID {
+	if s == nil {
+		return nil
+	}
+	return s.LeveledID
 }
 
 func (s *SystemEvent) GetExtraProperties() map[string]interface{} {
@@ -30993,6 +31007,13 @@ func (s *SystemEvent) SetEventName(eventName SystemEventName) {
 func (s *SystemEvent) SetID(id *EntityID) {
 	s.ID = id
 	s.require(systemEventFieldID)
+}
+
+// SetLeveledID sets the LeveledID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *SystemEvent) SetLeveledID(leveledID *LeveledEntityID) {
+	s.LeveledID = leveledID
+	s.require(systemEventFieldLeveledID)
 }
 
 func (s *SystemEvent) UnmarshalJSON(data []byte) error {
@@ -31077,7 +31098,7 @@ const (
 	SystemEventNameTriggerScheduleFired SystemEventName = "TRIGGER_SCHEDULE_FIRED"
 	// An intelligent field's value on a conversation or agent user was set or changed. `references` carries the field and the conversation or agent user the value belongs to; `contextInfo.additionalData` carries the new `value` and the `previousValue` (see `AdditionalDataKey`). A string value is written as is, a boolean or number as its text (`true`, `3`), and a multi-select's options as a JSON array. A key is absent when its value is undetermined or, for `previousValue`, when the field had no previous value.
 	SystemEventNameIntelligentFieldValueChanged SystemEventName = "INTELLIGENT_FIELD_VALUE_CHANGED"
-	// An agent was created. Maven records this event for the organization, not for the new agent, so Maven's record of it is not returned by an agent's event search and does not fire an agent's triggers. Agents created before this event existed have none, and a rare failure can leave one out.
+	// An agent was created. Maven records this event for the organization, not for the new agent, so Maven's record of it is not returned by an agent's event search and does not fire an agent's triggers. Its `references` hold the new agent's ID, as the agents API returns it, until the agent is deleted. Agents created before this event existed have none, and a rare failure can leave one out.
 	SystemEventNameAgentCreated SystemEventName = "AGENT_CREATED"
 )
 
@@ -32810,13 +32831,14 @@ var (
 	userEventFieldContextInfo   = big.NewInt(1 << 4)
 	userEventFieldExecutionMode = big.NewInt(1 << 5)
 	userEventFieldID            = big.NewInt(1 << 6)
-	userEventFieldCreatedAt     = big.NewInt(1 << 7)
-	userEventFieldCreatedBy     = big.NewInt(1 << 8)
-	userEventFieldEventName     = big.NewInt(1 << 9)
-	userEventFieldUserInfo      = big.NewInt(1 << 10)
-	userEventFieldFeedbackInfo  = big.NewInt(1 << 11)
-	userEventFieldCsatInfo      = big.NewInt(1 << 12)
-	userEventFieldPageInfo      = big.NewInt(1 << 13)
+	userEventFieldLeveledID     = big.NewInt(1 << 7)
+	userEventFieldCreatedAt     = big.NewInt(1 << 8)
+	userEventFieldCreatedBy     = big.NewInt(1 << 9)
+	userEventFieldEventName     = big.NewInt(1 << 10)
+	userEventFieldUserInfo      = big.NewInt(1 << 11)
+	userEventFieldFeedbackInfo  = big.NewInt(1 << 12)
+	userEventFieldCsatInfo      = big.NewInt(1 << 13)
+	userEventFieldPageInfo      = big.NewInt(1 << 14)
 )
 
 type UserEvent struct {
@@ -32829,8 +32851,12 @@ type UserEvent struct {
 	// creating an event, and is always set on a returned event. Creating a `SIMULATION` event
 	// requires the `create:simulations` permission.
 	ExecutionMode *ExecutionMode `json:"executionMode,omitempty" url:"executionMode,omitempty"`
-	// The unique ID of the event
+	// The unique ID of the event. `leveledId` carries the same ID with its level.
 	ID *EntityID `json:"id" url:"id"`
+	// The unique ID of the event, with the level it lives at, always `AGENT`: a user event
+	// belongs to an agent. Set on every event a search, get, or create returns; event hooks
+	// don't carry it yet.
+	LeveledID *LeveledEntityID `json:"leveledId,omitempty" url:"leveledId,omitempty"`
 	// The date and time the event was created
 	CreatedAt *time.Time `json:"createdAt,omitempty" url:"createdAt,omitempty"`
 	// Who recorded the event: the caller of `events.create`, or of `conversation.createFeedback` for
@@ -32905,6 +32931,13 @@ func (u *UserEvent) GetID() *EntityID {
 		return nil
 	}
 	return u.ID
+}
+
+func (u *UserEvent) GetLeveledID() *LeveledEntityID {
+	if u == nil {
+		return nil
+	}
+	return u.LeveledID
 }
 
 func (u *UserEvent) GetCreatedAt() *time.Time {
@@ -33014,6 +33047,13 @@ func (u *UserEvent) SetExecutionMode(executionMode *ExecutionMode) {
 func (u *UserEvent) SetID(id *EntityID) {
 	u.ID = id
 	u.require(userEventFieldID)
+}
+
+// SetLeveledID sets the LeveledID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (u *UserEvent) SetLeveledID(leveledID *LeveledEntityID) {
+	u.LeveledID = leveledID
+	u.require(userEventFieldLeveledID)
 }
 
 // SetCreatedAt sets the CreatedAt field and marks it as non-optional;

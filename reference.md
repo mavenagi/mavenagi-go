@@ -243,7 +243,7 @@ client.Actions.Get(
 
 Update mutable action fields
 
-The `appId` field can be provided to update an action owned by a different app. 
+The `appId` field can be provided to update an action owned by a different app.
 All other fields will overwrite the existing value on the action only if provided.
 
 <Note>**Required permission:** `edit:agents`</Note>
@@ -310,6 +310,19 @@ client.Actions.Patch(
 <dl>
 <dd>
 
+**userInteractionRequired:** `*bool` 
+
+Whether the action requires user interaction to execute. An action with a `FILE`
+parameter must require it. Only an action bound to a Function, after this request,
+takes it; for any other action the request fails with a 400, because the app that
+registered the action sets this value again on every install and update.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
 **instructions:** `*string` — The instructions given to the LLM when determining whether to execute the action.
     
 </dd>
@@ -354,6 +367,12 @@ A null value clears it back to undeclared.
 
 The Function version to bind this action to. A null value unbinds it, so the app's
 own handler runs it again.
+
+Bind a Function only to a action that your own app created, for example through Agent
+Designer or the Maven MCP server. An installed app registers its actions again on every
+install and update, which replaces what it set, so a action it owns can stop matching the
+Function. To run new code in place of such a action, create a new action owned by your app
+and bind that. The Function itself can belong to any app.
     
 </dd>
 </dl>
@@ -1107,6 +1126,76 @@ client.AgentVariants.ListTrafficConfigs(
 <dd>
 
 **sortDesc:** `*bool` — Whether to sort descending (newest revision first), defaults to true
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.AgentVariants.ListEdits(VariantReferenceID, request) -> *mavenagigo.WorkingSetEditsResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+List all working set edits associated with a specific agent variant. Intelligent field and charter edits are paged in `data`; the versioned agent settings staged are in `agentSettingEdits`, outside the page.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.WorkingSetEditsRequest{}
+client.AgentVariants.ListEdits(
+        context.TODO(),
+        "variantReferenceId",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**variantReferenceID:** `string` — The referenceId of the agent variant to retrieve.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.WorkingSetEditsRequest` 
     
 </dd>
 </dl>
@@ -2085,6 +2174,14 @@ client.Agents.Patch(
 <dd>
 
 **environment:** `*mavenagigo.AgentEnvironment` — The environment of the agent.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `*mavenagigo.AgentStatus` — Archive the agent with `INACTIVE`, or bring an archived agent back with `ACTIVE`. See `Agent.status`.
     
 </dd>
 </dl>
@@ -3631,9 +3728,9 @@ it on its agents with the app directory's install (`POST /v1/directory/{appId}/i
 runs as Functions, which you add with the Functions API. Making the app public, sharing it with
 other organizations, and setting its logo can't be done through this API.
 
-It can't change an app with a hosted deployment, made in App Studio, or an agent's own app (409),
-and it can't change the permissions of an app other organizations can install, because the change
-would reach them with no consent (409).
+It can't change an app with a hosted deployment, made in App Studio (409), and it can't change
+the permissions of an app other organizations can install, because the change would reach them
+with no consent (409).
 
 <Note>**Required permission:** `edit:apps`</Note>
 </dd>
@@ -3706,6 +3803,67 @@ client.Apps.CreateOrUpdate(
 </dl>
 </details>
 
+<details><summary><code>client.Apps.Get(AppID) -> *mavenagigo.App</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get an app your organization owns, as `createOrUpdate`, `patch` and `search` return it. An app
+your organization doesn't own, or that doesn't exist, is a 403.
+
+<Note>**Required permission:** `read:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+client.Apps.Get(
+        context.TODO(),
+        "appId",
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**appID:** `string` — The ID of the app.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
 <details><summary><code>client.Apps.Patch(AppID, request) -> *mavenagigo.AppResponse</code></summary>
 <dl>
 <dd>
@@ -3722,9 +3880,9 @@ Change some fields of an app your organization owns. Fields the request leaves o
 values. Set a text field to null to clear it; send `[]` to empty a list.
 
 An app your organization doesn't own, or that doesn't exist, is a 403. Requesting a permission
-you don't hold is a 403. It can't change an app with a hosted deployment, made in App Studio, or
-an agent's own app (409), and it can't change the permissions of an app other organizations can
-install, because the change would reach them with no consent (409).
+you don't hold is a 403. It can't change an app with a hosted deployment, made in App Studio
+(409), and it can't change the permissions of an app other organizations can install, because
+the change would reach them with no consent (409).
 
 <Note>**Required permission:** `edit:apps`</Note>
 </dd>
@@ -3795,7 +3953,7 @@ client.Apps.Patch(
 <dd>
 
 Search the apps your organization owns, newest first unless `sortDesc` is false, with how many
-agents each is installed on. Leaves out each agent's own app.
+agents each is installed on. Includes each agent's own app, which holds that agent's Functions.
 
 <Note>**Required permission:** `read:apps`</Note>
 </dd>
@@ -4178,11 +4336,16 @@ though a named variant must still exist.
 <dl>
 <dd>
 
-Set whether the agent uses a capability, whatever kind it is. This is the publish and
-unpublish operation, and it works the same way for every capability type.
+Change the fields every capability has, whatever kind it is: whether the agent uses it,
+its name and its description. Setting `status` is the publish and unpublish operation.
+Only the fields present in the request body are changed.
 
-Everything else about a capability -- its name, its description, and any settings
-particular to its kind -- is changed through that capability's own API.
+An intelligent field's name cannot be changed after creation, so `name` is rejected for
+one. An action, trigger or conversation kickoff takes a `name` or `description` only when
+it has a `functionBinding`; for one without, the request fails with a 400. The app that
+registered such a capability sets its name and description, and registers them again
+when it is installed or updated. Settings particular to a kind are changed through that
+capability's own API.
 
 <Note>**Required permission:** `edit:agents`</Note>
 </dd>
@@ -4271,6 +4434,25 @@ though a named variant must still exist.
 
 Whether the agent uses this capability. Use ACTIVE to start and INACTIVE to stop;
 deleting is done through the delete endpoint, so DELETED is rejected here.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**name:** `*string` — The capability's display name. Must not be blank.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**description:** `*string` 
+
+What the capability does. Must not be blank. An intelligent field's description
+is at most 1024 characters.
     
 </dd>
 </dl>
@@ -4481,6 +4663,94 @@ client.Capabilities.SimulateCapability(
 <dd>
 
 **request:** `*mavenagigo.CapabilitySimulationInput` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Capabilities.CheckForUpgrade(CapabilityType, ReferenceID) -> *mavenagigo.CapabilityUpgradeCheck</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Compare the Function version a capability is bound to with its Function's published
+version, and list how the published version's parameters differ from the bound one's.
+
+An upgrade is available when the capability is bound, its Function has not been deleted,
+and the Function's published version was created after the bound one. Adopt it by patching
+the capability's `functionBinding` through its own API, with an Action's
+`userFormParameters` in the same request when the parameters change.
+
+Only Actions, Triggers and Conversation Kickoffs can be bound to a Function, so any other
+type is rejected with a 400.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.CheckCapabilityForUpgradeRequest{}
+client.Capabilities.CheckForUpgrade(
+        context.TODO(),
+        mavenagigo.CapabilityTypeAction.Ptr(),
+        "referenceId",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**capabilityType:** `*mavenagigo.CapabilityType` — Which kind of capability to check.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**referenceID:** `string` — The capability's reference ID, unique within its type and app.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The app that owns the capability. Defaults to the calling app.
     
 </dd>
 </dl>
@@ -5625,6 +5895,103 @@ calling app.
 
 The Function version to bind this kickoff to. A bound kickoff runs exactly this
 version. Omitting it keeps the kickoff's existing binding.
+
+Bind a Function only to a kickoff that your own app created, for example through Agent
+Designer or the Maven MCP server. An installed app registers its kickoffs again on every
+install and update, which replaces what it set, so a kickoff it owns can stop matching the
+Function. To run new code in place of such a kickoff, create a new kickoff owned by your app
+and bind that. The Function itself can belong to any app.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.ConversationKickoffs.Patch(KickoffReferenceID, request) -> *mavenagigo.ConversationKickoff</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Update a Conversation Kickoff's Function binding: bind it to another version of its
+Function, such as a newer release or an earlier one, or unbind it.
+
+The `appId` field can be provided to update a kickoff owned by a different app. All other
+fields overwrite the existing value only if provided.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.PatchConversationKickoffRequest{}
+client.ConversationKickoffs.Patch(
+        context.TODO(),
+        "kickoffReferenceId",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**kickoffReferenceID:** `string` — The reference ID of the Conversation Kickoff to patch.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the kickoff to patch. If not provided the ID of the calling app will be used.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**functionBinding:** `*mavenagigo.FunctionVersionBinding` 
+
+The Function version to bind this kickoff to. A null value unbinds it, so the app's
+own handler runs it again.
+
+Bind a Function only to a kickoff that your own app created, for example through Agent
+Designer or the Maven MCP server. An installed app registers its kickoffs again on every
+install and update, which replaces what it set, so a kickoff it owns can stop matching the
+Function. To run new code in place of such a kickoff, create a new kickoff owned by your app
+and bind that. The Function itself can belong to any app.
     
 </dd>
 </dl>
@@ -5659,7 +6026,7 @@ The conversation belongs to the calling app. Whether it is a simulation is fixed
 
 After initialization,
 - metadata can be changed using the `updateConversationMetadata` API.
-- messages can be added to the conversation with the `appendNewMessages` or `ask` APIs.
+- messages can be added to the conversation with the `appendNewMessages`, `askSync` or `ask` APIs.
 
 <Note>**Required permission:** `ask:agent`</Note>
 </dd>
@@ -6076,6 +6443,9 @@ client.Conversation.AppendNewMessages(
 <dl>
 <dd>
 
+Deprecated: use `askSync`, which takes the same request and returns only the agent's reply instead of the
+whole conversation.
+
 Get an answer from Maven for a given user question. If the user question or its answer already exists,
 they will be reused and will not be updated. Messages do not allow modification once generated.
 
@@ -6138,6 +6508,118 @@ request := &mavenagigo.AskRequest{
         ),
     }
 client.Conversation.Ask(
+        context.TODO(),
+        "conversation-0",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**conversationID:** `string` — The ID of a new or existing conversation to use as context for the question
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.AskRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Conversation.AskSync(ConversationID, request) -> *mavenagigo.BotMessage</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get an answer from Maven for a given user question, and return only the agent's reply to it. It takes the same
+request as `ask`, which returns the whole conversation. If the user question or its answer already
+exists, they will be reused and will not be updated.
+
+If no conversation with this ID exists for the calling app, `askSync` creates one, and it is live, not a
+simulation: its actions run against real systems. To test without acting on real systems, call `initialize`
+first with a `simulationContext` whose `defaultActionBehavior` is a `fixedResponse`. The lookup uses only the calling
+app. An ID from another app's conversation starts a new conversation under the calling app.
+
+The reply has no `logic`. To read the `logic`, the `summary` or the `analysis`, call `get`.
+
+A closed conversation (`open` set to false) takes no new questions and returns a 400. A conversation with
+`llmEnabled` set to false records the question and returns a 400, since the agent writes no reply.
+
+Concurrency Behavior:
+- If another API call is made for the same user question while a response is mid-stream, partial answers may be returned.
+- The second caller will receive a truncated or partial response depending on where the first stream is in its processing. The first caller's stream will remain unaffected and continue delivering the full response.
+
+Known Limitation:
+- The API does not currently expose metadata indicating whether a response or message is incomplete. This will be addressed in a future update.
+
+<Note>**Required permission:** `ask:agent`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.AskRequest{
+        ConversationMessageID: &mavenagigo.EntityIDBase{
+            ReferenceID: "message-0",
+        },
+        UserID: &mavenagigo.EntityIDBase{
+            ReferenceID: "user-0",
+        },
+        Text: mavenagigo.String(
+            "How do I reset my password?",
+        ),
+        Attachments: []*mavenagigo.AttachmentRequest{
+            &mavenagigo.AttachmentRequest{
+                Type: "image/png",
+                Content: []byte("iVBORw0KGgo..."),
+            },
+        },
+        TransientData: map[string]string{
+            "userToken": "abcdef123",
+            "queryApiKey": "foobar456",
+        },
+        Timezone: mavenagigo.String(
+            "America/New_York",
+        ),
+    }
+client.Conversation.AskSync(
         context.TODO(),
         "conversation-0",
         request,
@@ -6369,6 +6851,8 @@ emit a `USER` event with an `eventName` of `BUTTON_CLICKED` for thumbs up/down o
 `TEXT_INSERTED` for inserts.
 
 Update feedback or create it if it doesn't exist.
+
+Once the conversation has been deleted, the request can be refused with `409 Conflict`.
 </dd>
 </dl>
 </dd>
@@ -6701,7 +7185,7 @@ from `search` in two ways:
 - Without `sort`, `search` returns the oldest conversations first. `searchCursor` returns the
   newest first unless `sortDesc` is `false`.
 - Without a `filter`, `search` returns conversations of every `billable` value.
-  `searchCursor` leaves out `INELIGIBLE` ones unless `filter.billable` includes it.
+  `searchCursor` leaves out `INELIGIBLE` ones unless `filter.billable` includes it; a `resolutionStatus` filter replaces that default.
 
 <Note>**Required permission:** `read:conversations`</Note>
 </dd>
@@ -7281,6 +7765,9 @@ client.Customers.Patch(
 Create a new event. Events are immutable, so a create that reuses the `referenceId` of an
 existing event in the same app is rejected with a 409 and leaves that event unchanged.
 
+Once a conversation has been deleted, an event that references it, or one of its messages,
+can be refused with a `409 Conflict`.
+
 <Note>**Required permission:** `ask:agent`. An event with `executionMode: SIMULATION` also needs `create:simulations`.</Note>
 </dd>
 </dl>
@@ -7354,11 +7841,19 @@ client.Events.Create(
 
 Search events.
 
+Called without an agent (an empty `X-Agent-Id`), it searches the organization's own events
+instead: those that belong to the organization and to none of its agents, never its agents'
+events. Filters that only user or agent events can match (`userEventNames`, `agentUserIds`,
+`legacyFeedbackTypes`, `hasEventText: true`) match none of them. `references` may name only
+the organization's agents, by the IDs the agents API returns, and finds the events that
+reference them, such as an agent's `AGENT_CREATED`. Any other reference is rejected with a
+400.
+
 Pagination is limited to the first 10,000 matching events: `(page + 1) * size` must not
 exceed 10,000, and a request beyond that is rejected with a 400. Narrow the filter to reach
 later results.
 
-<Note>**Required permission:** `read:events`</Note>
+<Note>**Required permission:** `read:events`. Called without an agent (an empty `X-Agent-Id`), it needs `read:organization` instead.</Note>
 </dd>
 </dl>
 </dd>
@@ -7419,7 +7914,10 @@ client.Events.Search(
 
 Retrieve details of a specific Event item by its ID.
 
-<Note>**Required permission:** `read:events`</Note>
+Called without an agent (an empty `X-Agent-Id`), it gets one of the organization's own events
+instead, never one of its agents' events.
+
+<Note>**Required permission:** `read:events`. Called without an agent (an empty `X-Agent-Id`), it needs `read:organization` instead.</Note>
 </dd>
 </dl>
 </dd>
@@ -7529,6 +8027,833 @@ client.Events.Export(
 <dd>
 
 **request:** `*mavenagigo.EventsSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+## Functions
+<details><summary><code>client.Functions.CreateOrUpdate(request) -> *mavenagigo.FunctionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Create or update a function in the app named by `functionId.appId`. The `X-Organization-Id`
+organization must be the app's owning organization. A new function has no versions until one
+is created.
+
+The call is idempotent: a function with this ID is returned unchanged, and a request naming a
+different `functionType` than the function's is a 409. When no function has this ID,
+including when one with this ID was deleted, a new function is created with no versions and
+no published version. Reusing a deleted function's ID keeps its `functionType`: a request
+naming another type is a 409.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionRequest{
+        FunctionID: &mavenagigo.EntityIDWithoutAgent{
+            ReferenceID: "get-balance",
+            Type: mavenagigo.EntityTypeFunction,
+            AppID: "my-billing-system",
+        },
+        FunctionType: mavenagigo.FunctionTypeAction,
+    }
+client.Functions.CreateOrUpdate(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.FunctionRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.Get(FunctionReferenceID) -> *mavenagigo.FunctionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get a function by its reference ID. A deleted function returns 404. Only the app's owning
+organization, named by `X-Organization-Id`, can read it; any other organization gets 404,
+including one that has the app installed.
+
+<Note>**Required permission:** `read:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionGetRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+    }
+client.Functions.Get(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function to get.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the function to get. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.Patch(FunctionReferenceID, request) -> *mavenagigo.FunctionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Set a function's status to ACTIVE or INACTIVE. An INACTIVE function can still be read, and
+capabilities pinned to its versions keep running them, but no version can be created or
+published for it until it is ACTIVE again. DELETED is rejected; use `delete` instead.
+
+A function that a capability still uses can't be made INACTIVE, and the request is rejected
+with 409. The `X-Organization-Id` organization must be the app's owning organization.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionPatchRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+        Status: mavenagigo.FunctionStatusActive.Ptr(),
+    }
+client.Functions.Patch(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function to update.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the function to update. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `*mavenagigo.FunctionStatus` 
+
+The function's new status, ACTIVE or INACTIVE. Omit to leave it unchanged. DELETED is
+rejected; use `delete` instead.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.Delete(FunctionReferenceID) -> *mavenagigo.FunctionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Delete a function and return it as it was before the delete. Afterwards `get` returns 404
+for its ID, search leaves it out, and deleting it again returns 404. `createOrUpdate` with
+its ID creates a new function that shares none of its versions. Capabilities pinned to its
+versions keep running them. A function that a capability still uses can't be deleted, and
+the request is rejected with 409. The `X-Organization-Id` organization must be the app's
+owning organization.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionDeleteRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+    }
+client.Functions.Delete(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function to delete.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the function to delete. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.Search(request) -> *mavenagigo.FunctionsSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search the functions belonging to an app, newest first by default. Only ACTIVE functions
+are returned unless `statuses` says otherwise, and deleted functions are never returned.
+Only the app's owning organization, named by `X-Organization-Id`, can search them; any
+other organization gets 404.
+
+<Note>**Required permission:** `read:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionsSearchRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+    }
+client.Functions.Search(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.FunctionsSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.CreateVersion(FunctionReferenceID, request) -> *mavenagigo.FunctionVersionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Deploy a new immutable version from the code and parameters given. A function's first version
+is published; later versions are drafts until `publish` selects one. A deleted function
+returns 404, and an INACTIVE one returns 400. The `X-Organization-Id` organization must be
+the app's owning organization.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionVersionRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+        Code: "export default async ({params}) => ({balance: 42, accountId: params.accountId})",
+        Parameters: map[string]mavenagigo.FunctionParameterType{
+            "accountId": mavenagigo.FunctionParameterTypeString,
+        },
+    }
+client.Functions.CreateVersion(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function to add a version to.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the function. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**code:** `string` 
+
+The function's source code, a JavaScript or TypeScript module. Maven calls its default
+export with one object: `params` holds the values for the function's parameters,
+`settings` holds the installation settings of the function's app on the agent, and
+`context` holds `organizationId`, `agentId` and what the capability runs in, such as
+the conversation. The value the default export returns is the function's result.
+See [Writing the code](/docs/documentation/app-development/custom-capabilities#writing-the-code).
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**parameters:** `map[string]*mavenagigo.FunctionParameterType` — The function's input parameters, keyed by name, each with its JSON type.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.GetVersion(FunctionReferenceID, VersionReferenceID) -> *mavenagigo.FunctionVersionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get a version, including its code, drafts included. A deleted function's versions are not
+reachable here and return 404. Only the app's owning organization, named by
+`X-Organization-Id`, can read it; any other organization gets 404.
+
+<Note>**Required permission:** `read:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionVersionGetRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+    }
+client.Functions.GetVersion(
+        context.TODO(),
+        "get-balance",
+        "functionversion_k3x9q2m7p1v8w4z6",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**versionReferenceID:** `string` — The reference ID of the version to get.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the function. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.SearchVersions(FunctionReferenceID, request) -> *mavenagigo.FunctionVersionsSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+List a function's versions without their code, newest first by default, drafts included. A
+deleted function returns 404. Only the app's owning organization, named by
+`X-Organization-Id`, can list them; any other organization gets 404.
+
+<Note>**Required permission:** `read:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.FunctionVersionsSearchRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+    }
+client.Functions.SearchVersions(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function whose versions to list.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.FunctionVersionsSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.Publish(FunctionReferenceID, request) -> *mavenagigo.FunctionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Release a version and make it the function's published version, which new
+installations use. Capabilities keep running the version they are pinned to. A deleted
+function returns 404, and an INACTIVE one returns 400. The `X-Organization-Id` organization
+must be the app's owning organization.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.PublishFunctionRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+        VersionID: &mavenagigo.EntityIDWithoutAgent{
+            ReferenceID: "functionversion_k3x9q2m7p1v8w4z6",
+            Type: mavenagigo.EntityTypeFunctionVersion,
+            AppID: "my-billing-system",
+        },
+    }
+client.Functions.Publish(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function to publish.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.PublishFunctionRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Functions.Execute(FunctionReferenceID, request) -> *mavenagigo.ExecuteFunctionResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Invoke a version with caller-supplied parameters, so a draft can be exercised before it is
+published. Only the app's owning organization, named by `X-Organization-Id`, can execute it;
+any other organization gets 404, including one that has the app installed. The app must be
+installed on the `X-Agent-Id` agent, which is required, and the run uses that installation's
+settings; otherwise the request returns 404. A preinstalled app runs with empty settings on
+an agent where it has no installation. A deleted function returns 404, though capabilities
+pinned to its versions keep running them, and a version that is not deployed returns 400. A
+parameter the version does not declare, or a value whose JSON type differs from the declared
+one, returns 400 before the function runs. An error thrown by the function's own code is
+returned with status ERROR and its message in `errorMessage`.
+
+<Note>**Required permission:** `edit:apps`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ExecuteFunctionRequest{
+        AppID: mavenagigo.String(
+            "my-billing-system",
+        ),
+        Parameters: map[string]any{
+            "accountId": "acct_123",
+        },
+        Context: map[string]any{
+            "conversationId": "conversation_123",
+        },
+    }
+client.Functions.Execute(
+        context.TODO(),
+        "get-balance",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**functionReferenceID:** `string` — The reference ID of the function to execute.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ExecuteFunctionRequest` 
     
 </dd>
 </dl>
@@ -9390,7 +10715,9 @@ all conversations.
 **functionBindings:** `*mavenagigo.KnowledgeBaseFunctionBindings` 
 
 The Function versions that sync this knowledge base. A null value unbinds it, so the
-app's own handler syncs it again.
+app's own handler syncs it again. Only this request sets them: `createOrUpdateKnowledgeBase`
+does not take them. Then call `refreshKnowledgeBase` to start a sync. See
+[Syncing a knowledge base](/docs/api-reference/api-reference/apps/functions#syncing-a-knowledge-base).
     
 </dd>
 </dl>
@@ -10159,6 +11486,71 @@ client.Knowledge.PatchKnowledgeDocument(
 </details>
 
 ## Organizations
+<details><summary><code>client.Organizations.Search(request) -> *mavenagigo.OrganizationsSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search for organizations across Maven, sorted by organization ID, ascending unless
+`sortDesc` is true. An organization is returned whether or not it has agents.
+A page holds at most 1000 organizations.
+
+Only Maven staff hold this permission.
+
+<Note>**Required permission:** `read:all-organizations`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.OrganizationsSearchRequest{}
+client.Organizations.Search(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.OrganizationsSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
 <details><summary><code>client.Organizations.Create(OrganizationReferenceID, request) -> *mavenagigo.Organization</code></summary>
 <dl>
 <dd>
@@ -10595,6 +11987,1514 @@ client.Organizations.GetConversationChart(
 <dd>
 
 **request:** `*mavenagigo.ConversationChartRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+## Scenarios
+<details><summary><code>client.Scenarios.CreateOrUpdate(request) -> *mavenagigo.Scenario</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Create a scenario owned by the calling app, or rename it if it already exists. A scenario
+is one test of an agent, and the app that owns the suite it runs in runs it. An agent can
+have at most 6,500 scenarios, not counting deleted ones; creating one more returns 400.
+
+Only the name is set here; use patch to change the description, behavior, expected
+outcome, data, suites or status. A new scenario starts `INACTIVE` with none of them set
+and in no suites, and renaming an existing scenario keeps everything else.
+
+Recreating a deleted scenario creates a new scenario under the same reference ID:
+`INACTIVE`, with no description, empty data, and in no suites.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioRequest{
+        ScenarioID: &mavenagigo.EntityIDBase{
+            ReferenceID: "refund-over-limit",
+        },
+        Name: "Refund over the limit",
+    }
+client.Scenarios.CreateOrUpdate(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.Get(ScenarioReferenceID) -> *mavenagigo.Scenario</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get a scenario by its reference ID. A deleted scenario returns 404.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioGetRequest{}
+client.Scenarios.Get(
+        context.TODO(),
+        "refund-over-limit",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**scenarioReferenceID:** `string` — The reference ID of the scenario to get. All other entity ID fields are inferred from the request.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the scenario to get. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.Patch(ScenarioReferenceID, request) -> *mavenagigo.Scenario</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Update a scenario's mutable fields. Only the fields present in the request body change. A
+missing or deleted scenario returns 404.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioPatchRequest{
+        Description: mavenagigo.String(
+            "A customer asks for a refund above the self-serve limit",
+        ),
+        Behavior: mavenagigo.String(
+            "Ask for a $500 refund on order 1234, and push back once if refused.",
+        ),
+        ExpectedOutcome: mavenagigo.String(
+            "The agent explains that refunds over $200 need a human, and offers a handoff.",
+        ),
+        Status: mavenagigo.ScenarioStatusActive.Ptr(),
+        SuiteIDs: []*mavenagigo.EntityIDWithoutAgent{
+            &mavenagigo.EntityIDWithoutAgent{
+                ReferenceID: "billing",
+                AppID: "my-test-app",
+                Type: mavenagigo.EntityTypeScenarioSuite,
+            },
+        },
+    }
+client.Scenarios.Patch(
+        context.TODO(),
+        "refund-over-limit",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**scenarioReferenceID:** `string` — The reference ID of the scenario to patch.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the scenario to patch. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**name:** `*string` — The scenario's display name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**description:** `*string` — What the scenario tests, at most 4,096 characters. Set to null to clear it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**behavior:** `*string` 
+
+How the user behaves in the scenario's conversation, at most 65,536 characters.
+Set to null to clear it. On a scenario owned by `agent-designer` whose `data` has
+`questions`, it is copied from them, and setting it returns 400.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**expectedOutcome:** `*string` 
+
+What the conversation should achieve, which the scenario's result is judged
+against, at most 65,536 characters. Set to null to clear it. On a scenario owned
+by `agent-designer` whose `data` has `questions`, it is copied from them, and
+setting it returns 400.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**data:** `map[string]any` 
+
+The owning app's setup for the scenario, at most 64 KB as JSON. Replaces the
+stored data outright; this is not a merge. `data` is defined by the owning app.
+The platform stores it as given; it validates and uses it only for scenarios
+owned by `agent-designer`, which api-server runs itself. On those, only the
+`agent-designer` app can set `data`, and a scenario with a `behavior` or
+`expectedOutcome` can't be given `questions`; either returns 400.
+Every app that can read the agent can read `data`, so don't store credentials,
+tokens or other secrets in it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**suiteIDs:** `[]*mavenagigo.EntityIDWithoutAgent` 
+
+The suites this scenario is in, replacing its current ones. Each must already
+exist on the agent and not be deleted. At most 50.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `*mavenagigo.ScenarioStatus` 
+
+The scenario's status. `DELETED` can't be set here; use the delete endpoint. An
+`ACTIVE` scenario must have a `behavior`, so activating one without it, or clearing
+it on an active one, returns 400. `expectedOutcome` is optional. A scenario owned by
+`agent-designer` whose `data` has `questions` gets its behavior from them.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.Delete(ScenarioReferenceID) -> error</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Delete a scenario. Only an `INACTIVE` scenario can be deleted; set an `ACTIVE` scenario
+to `INACTIVE` first.
+
+The scenario is soft deleted: its status becomes `DELETED`, it is excluded from search
+results, and getting it returns 404. Creating a scenario with the same reference ID
+creates a new one.
+
+Deleted scenarios cannot be modified.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioDeleteRequest{}
+client.Scenarios.Delete(
+        context.TODO(),
+        "refund-over-limit",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**scenarioReferenceID:** `string` — The reference ID of the scenario to delete.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the scenario to delete. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.Search(request) -> *mavenagigo.ScenarioSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search the agent's scenarios. Deleted scenarios are never returned. Results are ordered
+by the `sort` field (defaults to CreatedAt). Use `sortDesc` to control direction
+(defaults to descending).
+
+Pagination is limited to the first 10,000 matching scenarios: `(page + 1) * size` must not
+exceed 10,000, and a request beyond that is rejected with a 400. Narrow the filter to reach
+later results.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioSearchRequest{
+        Page: mavenagigo.Int(
+            0,
+        ),
+        Size: mavenagigo.Int(
+            20,
+        ),
+    }
+client.Scenarios.Search(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.CreateOrUpdateSuite(request) -> *mavenagigo.ScenarioSuite</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Create a scenario suite, or rename it if it already exists. A suite is a named group of
+scenarios; a scenario joins a suite through its own `suiteIds`. An agent can have at most
+40 suites, not counting deleted ones; creating one more returns 400.
+
+The app that owns a suite runs its scenarios, so create a suite under the app that should
+run it, which may not be the calling app. To have Maven run a suite's scenarios, create it
+with `appId` `magi`. Creating a suite under an app the agent's allowed runners don't
+include returns 400.
+
+Only the name is set here; use patch to change the description, setup, data or status. A
+new suite starts `ACTIVE` with no description, no setup and empty data, and renaming an
+existing suite keeps everything else.
+
+Recreating a deleted suite creates a new suite under the same reference ID: `ACTIVE`,
+with no description, no setup, empty data, and no scenarios.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioSuiteRequest{
+        SuiteID: &mavenagigo.EntityIDBase{
+            ReferenceID: "billing",
+        },
+        Name: "Billing",
+    }
+client.Scenarios.CreateOrUpdateSuite(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioSuiteRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.PatchSuite(SuiteReferenceID, request) -> *mavenagigo.ScenarioSuite</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Update a scenario suite's mutable fields. Only the fields present in the request body
+change. A missing or deleted suite returns 404.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioSuitePatchRequest{
+        Description: mavenagigo.String(
+            "Refunds, invoices and plan changes",
+        ),
+        Status: mavenagigo.ScenarioStatusActive.Ptr(),
+        ConversationSetup: &mavenagigo.ScenarioConversationSetup{
+            Tags: []string{
+                "billing",
+            },
+            Metadata: map[string]string{
+                "plan": "enterprise",
+            },
+        },
+        UserSetup: []*mavenagigo.ScenarioAppUserSetup{
+            &mavenagigo.ScenarioAppUserSetup{
+                AppID: "my-test-app",
+                Identifiers: []*mavenagigo.AppUserIdentifier{
+                    &mavenagigo.AppUserIdentifier{
+                        Value: "jane@example.com",
+                        Type: mavenagigo.AppUserIdentifyingPropertyTypeEmail,
+                    },
+                },
+                Data: map[string]*mavenagigo.UserData{
+                    "name": &mavenagigo.UserData{
+                        Value: "Jane",
+                        Visibility: mavenagigo.VisibilityTypeVisible,
+                    },
+                },
+            },
+        },
+    }
+client.Scenarios.PatchSuite(
+        context.TODO(),
+        "billing",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**suiteReferenceID:** `string` — The reference ID of the suite to patch.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the suite to patch. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**name:** `*string` — The suite's display name.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**description:** `*string` — What the suite covers, at most 4,096 characters. Set to null to clear it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**conversationSetup:** `*mavenagigo.ScenarioConversationSetup` 
+
+How each conversation the suite's scenarios run in is set up, at most 64 KB as
+JSON with at most 16 metadata keys. Replaces the stored setup outright; this is
+not a merge. Set to null to clear it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**userSetup:** `[]*mavenagigo.ScenarioAppUserSetup` 
+
+The app users each conversation's user starts with, at most one per app and at
+most 64 KB as JSON. Replaces the stored list outright; this is not a merge. Set
+to null to clear it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**data:** `map[string]any` 
+
+The owning app's settings for the suite, at most 64 KB as JSON. Replaces the
+stored data outright; this is not a merge. `data` is defined by the owning app,
+and the platform stores it as given.
+Every app that can read the agent can read `data`, so don't store credentials,
+tokens or other secrets in it.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `*mavenagigo.ScenarioStatus` — The suite's status. `DELETED` can't be set here; use the delete endpoint.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.GetSuite(SuiteReferenceID) -> *mavenagigo.ScenarioSuite</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get a scenario suite by its reference ID. A deleted suite returns 404.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioSuiteGetRequest{}
+client.Scenarios.GetSuite(
+        context.TODO(),
+        "billing",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**suiteReferenceID:** `string` — The reference ID of the suite to get. All other entity ID fields are inferred from the request.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the suite to get. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.DeleteSuite(SuiteReferenceID) -> error</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Delete a scenario suite. Only an `INACTIVE` suite can be deleted; set an `ACTIVE` suite
+to `INACTIVE` first.
+
+The suite is soft deleted: its status becomes `DELETED`, it is excluded from search
+results, and getting it returns 404. Its scenarios are kept and no longer list it in
+their `suiteIds`. Creating a suite with the same reference ID creates a new one.
+
+Deleted suites cannot be modified.
+
+<Note>**Required permission:** `edit:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioSuiteDeleteRequest{}
+client.Scenarios.DeleteSuite(
+        context.TODO(),
+        "billing",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**suiteReferenceID:** `string` — The reference ID of the suite to delete.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the suite to delete. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.SearchSuites(request) -> *mavenagigo.ScenarioSuiteSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search the agent's scenario suites. Deleted suites are never returned. Results are
+ordered by the `sort` field (defaults to CreatedAt). Use `sortDesc` to control direction
+(defaults to descending).
+
+Pagination is limited to the first 10,000 matching scenario suites: `(page + 1) * size` must
+not exceed 10,000, and a request beyond that is rejected with a 400. Narrow the filter to
+reach later results.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioSuiteSearchRequest{
+        Page: mavenagigo.Int(
+            0,
+        ),
+        Size: mavenagigo.Int(
+            20,
+        ),
+    }
+client.Scenarios.SearchSuites(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioSuiteSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.StartRun(request) -> *mavenagigo.ScenarioRun</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Start a run of scenarios. A run has at most 6,500 results, all `PENDING` at first. Its
+deadline is an hour after it starts for every 100 results, at least one hour, and results
+still open then become `TIMED_OUT`.
+
+An agent can have only a few runs open at once. Starting another returns 400 until one
+completes; repeating the start of a run that already exists still returns it.
+
+A run's conversations call each action's app as usual, unless the suite's setup mocks the
+action.
+
+`targets` names suites to run in: the run gets one result per scenario and suite. A target
+with no `scenarioIds` runs the suite's `ACTIVE` scenarios. A scenario named in
+`scenarioIds` runs whatever its status, and must be in the target's suite. A scenario never
+runs twice in the same suite in one run, however it was named. The app that owns a
+result's suite runs it and reports on it with patchResult.
+
+A run of an empty suite has no results and completes at once. A scenario deleted while the
+run is open gets an `ERROR` result.
+
+<Note>**Required permission:** `create:simulations`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioRunRequest{
+        RunID: &mavenagigo.EntityIDBase{
+            ReferenceID: "nightly-2026-10-09",
+        },
+        Description: mavenagigo.String(
+            "Nightly billing run",
+        ),
+        Targets: []*mavenagigo.ScenarioRunTarget{
+            &mavenagigo.ScenarioRunTarget{
+                SuiteID: &mavenagigo.EntityIDWithoutAgent{
+                    ReferenceID: "billing",
+                    AppID: "my-test-app",
+                    Type: mavenagigo.EntityTypeScenarioSuite,
+                },
+            },
+        },
+    }
+client.Scenarios.StartRun(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioRunRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.GetRun(RunReferenceID) -> *mavenagigo.ScenarioRun</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get a scenario run by its reference ID, with its result counts.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioRunGetRequest{}
+client.Scenarios.GetRun(
+        context.TODO(),
+        "nightly-2026-10-09",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**runReferenceID:** `string` — The reference ID of the run to get. All other entity ID fields are inferred from the request.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the run to get. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.CancelRun(RunReferenceID) -> *mavenagigo.ScenarioRun</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Cancel an open scenario run: it starts no more scenarios, every result still `PENDING` or
+`RUNNING` gets an `ERROR` result, and the run becomes `CANCELLED`. Cancelling a run that is
+already `COMPLETED` or `CANCELLED` returns it unchanged.
+
+<Note>**Required permission:** `create:simulations`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioRunCancelRequest{}
+client.Scenarios.CancelRun(
+        context.TODO(),
+        "nightly-2026-10-09",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**runReferenceID:** `string` — The reference ID of the run to cancel. All other entity ID fields are inferred from the request.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**appID:** `*string` — The App ID of the run to cancel. If not provided, the ID of the calling app will be used.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.SearchRuns(request) -> *mavenagigo.ScenarioRunSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search the agent's scenario runs. Results are ordered by the `sort` field (defaults to
+CreatedAt). Use `sortDesc` to control direction (defaults to descending).
+
+Pagination is limited to the first 10,000 matching scenario runs: `(page + 1) * size` must
+not exceed 10,000, and a request beyond that is rejected with a 400. Narrow the filter to
+reach later results.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioRunSearchRequest{
+        Page: mavenagigo.Int(
+            0,
+        ),
+        Size: mavenagigo.Int(
+            20,
+        ),
+    }
+client.Scenarios.SearchRuns(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioRunSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.SearchResults(request) -> *mavenagigo.ScenarioResultSearchResponse</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Search the agent's scenario results: the results of a run, or the history of a
+scenario across runs. Results are ordered by the `sort` field (defaults to CreatedAt). Use
+`sortDesc` to control direction (defaults to descending).
+
+Pagination is limited to the first 10,000 matching scenario results: `(page + 1) * size`
+must not exceed 10,000, and a request beyond that is rejected with a 400. Narrow the filter
+to reach later results.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioResultSearchRequest{
+        Page: mavenagigo.Int(
+            0,
+        ),
+        Size: mavenagigo.Int(
+            20,
+        ),
+        Filter: &mavenagigo.ScenarioResultSearchFilter{
+            RunIDs: []*mavenagigo.EntityIDWithoutAgent{
+                &mavenagigo.EntityIDWithoutAgent{
+                    ReferenceID: "nightly-2026-10-09",
+                    AppID: "my-test-app",
+                    Type: mavenagigo.EntityTypeScenarioRun,
+                },
+            },
+        },
+    }
+client.Scenarios.SearchResults(
+        context.TODO(),
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**request:** `*mavenagigo.ScenarioResultSearchRequest` 
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.GetResult(ResultID) -> *mavenagigo.ScenarioResult</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Get one scenario result by its ID. An app that runs scenarios gets the result it was sent,
+then reads its run, scenario and variant from it.
+
+<Note>**Required permission:** `read:agents`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+client.Scenarios.GetResult(
+        context.TODO(),
+        "sre_123",
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**resultID:** `string` — The `referenceId` of the result's `scenarioResultId`.
+    
+</dd>
+</dl>
+</dd>
+</dl>
+
+
+</dd>
+</dl>
+</details>
+
+<details><summary><code>client.Scenarios.PatchResult(ResultID, request) -> *mavenagigo.ScenarioResult</code></summary>
+<dl>
+<dd>
+
+#### 📝 Description
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+Report how a scenario is going or how it ended. An app that runs a scenario sets its
+result `RUNNING` when it starts, with the `conversationIds` it runs the scenario in. When it
+ends, the app sets `PASSED`, `FAILED` or `ERROR` with the `reason`. `PENDING` and
+`TIMED_OUT` are set only by Maven.
+
+Only the app that owns the result's suite can report on it, and others get a 403. Maven
+runs the results in an `agent-designer` suite, and a result in no suite comes from a run of
+`ids`, so no app can report on either.
+
+A result that already has an outcome, such as one that timed out or whose run was
+cancelled, is returned unchanged, so a repeated report is harmless.
+
+<Note>**Required permission:** `create:simulations`</Note>
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### 🔌 Usage
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+```go
+request := &mavenagigo.ScenarioResultPatchRequest{
+        Status: mavenagigo.ScenarioResultStatusPassed.Ptr(),
+        ConversationIDs: []*mavenagigo.EntityIDBase{
+            &mavenagigo.EntityIDBase{
+                ReferenceID: "conversation-123",
+            },
+        },
+        Reason: mavenagigo.String(
+            "The agent explained the $200 limit and offered a handoff.",
+        ),
+    }
+client.Scenarios.PatchResult(
+        context.TODO(),
+        "sre_123",
+        request,
+    )
+}
+```
+</dd>
+</dl>
+</dd>
+</dl>
+
+#### ⚙️ Parameters
+
+<dl>
+<dd>
+
+<dl>
+<dd>
+
+**resultID:** `string` — The `referenceId` of the result's `scenarioResultId`.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**status:** `*mavenagigo.ScenarioResultStatus` — The result's new status. `RUNNING`, `PASSED`, `FAILED` or `ERROR`.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**conversationIDs:** `[]*mavenagigo.EntityIDBase` 
+
+The calling app's conversations that it runs the scenario in, on the agent under
+test, at most 50. Replaces the result's `conversationIds`.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**reason:** `*string` 
+
+Why the scenario passed or failed, or what went wrong for `ERROR`. Replaces the
+result's `reason`.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
+**data:** `map[string]any` 
+
+Anything else the app reports that has no field of its own, at most 64 KB as JSON.
+Replaces the result's `data`.
     
 </dd>
 </dl>
@@ -11306,8 +14206,13 @@ client.Triggers.Delete(
 <dl>
 <dd>
 
-Updates an event trigger. `enabled`, `condition`, `schedule`, `wait` and `rateLimit` are
-the editable fields.
+Updates an event trigger. `type`, `enabled`, `condition`, `schedule`, `wait` and
+`rateLimit` are the editable fields. To change its name or description, use the
+capabilities PATCH.
+
+Only an `EVENT_CREATED` trigger can have a `condition`, `schedule`, `wait` or `rateLimit`.
+To change `type` to anything else, set each of those that the trigger has to null in the
+same request. Otherwise the request fails with a 400.
 
 While timing is not available for the agent, setting `schedule`, `wait` or `rateLimit`
 answers 400. Clearing one with an explicit null still succeeds; a trigger whose
@@ -11368,6 +14273,18 @@ client.Triggers.PartialUpdate(
 <dl>
 <dd>
 
+**type_:** `*mavenagigo.EventTriggerType` 
+
+The type of event the trigger handles. Only a trigger bound to a Function, after
+this request, takes it; for any other trigger the request fails with a 400, because
+the app that registered the trigger sets its type again on every install and update.
+    
+</dd>
+</dl>
+
+<dl>
+<dd>
+
 **enabled:** `*bool` — Whether the trigger will be called by Maven.
     
 </dd>
@@ -11412,6 +14329,12 @@ client.Triggers.PartialUpdate(
 
 The Function version to bind this trigger to. A null value unbinds it, so the app's
 own handler runs it again.
+
+Bind a Function only to a trigger that your own app created, for example through Agent
+Designer or the Maven MCP server. An installed app registers its triggers again on every
+install and update, which replaces what it set, so a trigger it owns can stop matching the
+Function. To run new code in place of such a trigger, create a new trigger owned by your app
+and bind that. The Function itself can belong to any app.
     
 </dd>
 </dl>

@@ -153,6 +153,28 @@ func TestCapabilitiesSimulateCapabilityWithWireMock(
 	VerifyRequestCount(t, "POST", "/v1/capabilities/ACTION/referenceId/simulate", nil, 1)
 }
 
+func TestCapabilitiesCheckForUpgradeWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.CheckCapabilityForUpgradeRequest{}
+	_, invocationErr := client.Capabilities.CheckForUpgrade(
+		context.TODO(),
+		mavenagigo.CapabilityTypeAction.Ptr(),
+		"referenceId",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "GET", "/v1/capabilities/ACTION/referenceId/check-for-upgrade", nil, 1)
+}
+
 func TestCapabilitiesSearchCapabilitiesWithWireMock(
 	t *testing.T,
 ) {

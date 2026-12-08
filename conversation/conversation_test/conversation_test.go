@@ -241,6 +241,50 @@ func TestConversationAskWithWireMock(
 	VerifyRequestCount(t, "POST", "/v1/conversations/conversation-0/ask", nil, 1)
 }
 
+func TestConversationAskSyncWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.AskRequest{
+		ConversationMessageID: &mavenagigo.EntityIDBase{
+			ReferenceID: "message-0",
+		},
+		UserID: &mavenagigo.EntityIDBase{
+			ReferenceID: "user-0",
+		},
+		Text: mavenagigo.String(
+			"How do I reset my password?",
+		),
+		Attachments: []*mavenagigo.AttachmentRequest{
+			&mavenagigo.AttachmentRequest{
+				Type:    "image/png",
+				Content: []byte("iVBORw0KGgo..."),
+			},
+		},
+		TransientData: map[string]string{
+			"userToken":   "abcdef123",
+			"queryApiKey": "foobar456",
+		},
+		Timezone: mavenagigo.String(
+			"America/New_York",
+		),
+	}
+	_, invocationErr := client.Conversation.AskSync(
+		context.TODO(),
+		"conversation-0",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/conversations/conversation-0/ask_sync", nil, 1)
+}
+
 func TestConversationAskStreamWithWireMock(
 	t *testing.T,
 ) {

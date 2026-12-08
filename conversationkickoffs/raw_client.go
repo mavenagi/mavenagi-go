@@ -71,3 +71,51 @@ func (r *RawClient) CreateOrUpdate(
 		Body:       response,
 	}, nil
 }
+
+func (r *RawClient) Patch(
+	ctx context.Context,
+	// The reference ID of the Conversation Kickoff to patch.
+	kickoffReferenceID string,
+	request *mavenagigo.PatchConversationKickoffRequest,
+	opts ...option.RequestOption,
+) (*core.Response[*mavenagigo.ConversationKickoff], error) {
+	options := core.NewRequestOptions(opts...)
+	baseURL := internal.ResolveBaseURL(
+		options.BaseURL,
+		r.baseURL,
+		"https://www.mavenagi-apis.com",
+	)
+	endpointURL := internal.EncodeURL(
+		baseURL+"/v1/conversation-kickoffs/%v",
+		kickoffReferenceID,
+	)
+	headers := internal.MergeHeaders(
+		r.options.ToHeader(),
+		options.ToHeader(),
+	)
+	headers.Add("Content-Type", "application/merge-patch+json")
+	var response *mavenagigo.ConversationKickoff
+	raw, err := r.caller.Call(
+		ctx,
+		&internal.CallParams{
+			URL:             endpointURL,
+			Method:          http.MethodPatch,
+			Headers:         headers,
+			MaxAttempts:     options.MaxAttempts,
+			BodyProperties:  options.BodyProperties,
+			QueryParameters: options.QueryParameters,
+			Client:          options.HTTPClient,
+			Request:         request,
+			Response:        &response,
+			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &core.Response[*mavenagigo.ConversationKickoff]{
+		StatusCode: raw.StatusCode,
+		Header:     raw.Header,
+		Body:       response,
+	}, nil
+}

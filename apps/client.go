@@ -54,9 +54,9 @@ func NewClient(options *core.RequestOptions) *Client {
 // runs as Functions, which you add with the Functions API. Making the app public, sharing it with
 // other organizations, and setting its logo can't be done through this API.
 //
-// It can't change an app with a hosted deployment, made in App Studio, or an agent's own app (409),
-// and it can't change the permissions of an app other organizations can install, because the change
-// would reach them with no consent (409).
+// It can't change an app with a hosted deployment, made in App Studio (409), and it can't change
+// the permissions of an app other organizations can install, because the change would reach them
+// with no consent (409).
 //
 // <Note>**Required permission:** `edit:apps`</Note>
 func (c *Client) CreateOrUpdate(
@@ -75,13 +75,34 @@ func (c *Client) CreateOrUpdate(
 	return response.Body, nil
 }
 
+// Get an app your organization owns, as `createOrUpdate`, `patch` and `search` return it. An app
+// your organization doesn't own, or that doesn't exist, is a 403.
+//
+// <Note>**Required permission:** `read:apps`</Note>
+func (c *Client) Get(
+	ctx context.Context,
+	// The ID of the app.
+	appID string,
+	opts ...option.RequestOption,
+) (*mavenagigo.App, error) {
+	response, err := c.WithRawResponse.Get(
+		ctx,
+		appID,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
 // Change some fields of an app your organization owns. Fields the request leaves out keep their
 // values. Set a text field to null to clear it; send `[]` to empty a list.
 //
 // An app your organization doesn't own, or that doesn't exist, is a 403. Requesting a permission
-// you don't hold is a 403. It can't change an app with a hosted deployment, made in App Studio, or
-// an agent's own app (409), and it can't change the permissions of an app other organizations can
-// install, because the change would reach them with no consent (409).
+// you don't hold is a 403. It can't change an app with a hosted deployment, made in App Studio
+// (409), and it can't change the permissions of an app other organizations can install, because
+// the change would reach them with no consent (409).
 //
 // <Note>**Required permission:** `edit:apps`</Note>
 func (c *Client) Patch(
@@ -104,7 +125,7 @@ func (c *Client) Patch(
 }
 
 // Search the apps your organization owns, newest first unless `sortDesc` is false, with how many
-// agents each is installed on. Leaves out each agent's own app.
+// agents each is installed on. Includes each agent's own app, which holds that agent's Functions.
 //
 // <Note>**Required permission:** `read:apps`</Note>
 func (c *Client) Search(

@@ -130,7 +130,9 @@ type KnowledgeBasePatchRequest struct {
 	// How often the knowledge base should be refreshed.
 	RefreshFrequency *KnowledgeBaseRefreshFrequency `json:"refreshFrequency,omitempty" url:"-"`
 	// The Function versions that sync this knowledge base. A null value unbinds it, so the
-	// app's own handler syncs it again.
+	// app's own handler syncs it again. Only this request sets them: `createOrUpdateKnowledgeBase`
+	// does not take them. Then call `refreshKnowledgeBase` to start a sync. See
+	// [Syncing a knowledge base](/docs/api-reference/api-reference/apps/functions#syncing-a-knowledge-base).
 	FunctionBindings *KnowledgeBaseFunctionBindings `json:"functionBindings,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -969,7 +971,8 @@ func (k *KnowledgeBaseFilter) String() string {
 	return fmt.Sprintf("%#v", k)
 }
 
-// The three Function versions that sync a knowledge base, all in its own app.
+// The three Function versions that sync a knowledge base. Each Function is in the knowledge
+// base's own app or in an app installed on its agent.
 var (
 	knowledgeBaseFunctionBindingsFieldFetchMetadata    = big.NewInt(1 << 0)
 	knowledgeBaseFunctionBindingsFieldFetchDocuments   = big.NewInt(1 << 1)

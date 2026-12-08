@@ -296,6 +296,27 @@ func TestAgentVariantsListTrafficConfigsWithWireMock(
 	VerifyRequestCount(t, "POST", "/v1/agent-variants/traffic-configs", nil, 1)
 }
 
+func TestAgentVariantsListEditsWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.WorkingSetEditsRequest{}
+	_, invocationErr := client.AgentVariants.ListEdits(
+		context.TODO(),
+		"variantReferenceId",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/agent-variants/variantReferenceId/working-set", nil, 1)
+}
+
 func TestAgentVariantsGetEntityEditWithWireMock(
 	t *testing.T,
 ) {

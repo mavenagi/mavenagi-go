@@ -36,18 +36,24 @@ func (a *ActionGetRequest) SetAppID(appID *string) {
 }
 
 var (
-	actionPatchRequestFieldAppID              = big.NewInt(1 << 0)
-	actionPatchRequestFieldInstructions       = big.NewInt(1 << 1)
-	actionPatchRequestFieldLlmInclusionStatus = big.NewInt(1 << 2)
-	actionPatchRequestFieldSegmentID          = big.NewInt(1 << 3)
-	actionPatchRequestFieldSideEffects        = big.NewInt(1 << 4)
-	actionPatchRequestFieldFunctionBinding    = big.NewInt(1 << 5)
-	actionPatchRequestFieldUserFormParameters = big.NewInt(1 << 6)
+	actionPatchRequestFieldAppID                   = big.NewInt(1 << 0)
+	actionPatchRequestFieldUserInteractionRequired = big.NewInt(1 << 1)
+	actionPatchRequestFieldInstructions            = big.NewInt(1 << 2)
+	actionPatchRequestFieldLlmInclusionStatus      = big.NewInt(1 << 3)
+	actionPatchRequestFieldSegmentID               = big.NewInt(1 << 4)
+	actionPatchRequestFieldSideEffects             = big.NewInt(1 << 5)
+	actionPatchRequestFieldFunctionBinding         = big.NewInt(1 << 6)
+	actionPatchRequestFieldUserFormParameters      = big.NewInt(1 << 7)
 )
 
 type ActionPatchRequest struct {
 	// The App ID of the action to patch. If not provided the ID of the calling app will be used.
 	AppID *string `json:"appId,omitempty" url:"-"`
+	// Whether the action requires user interaction to execute. An action with a `FILE`
+	// parameter must require it. Only an action bound to a Function, after this request,
+	// takes it; for any other action the request fails with a 400, because the app that
+	// registered the action sets this value again on every install and update.
+	UserInteractionRequired *bool `json:"userInteractionRequired,omitempty" url:"-"`
 	// The instructions given to the LLM when determining whether to execute the action.
 	Instructions *string `json:"instructions,omitempty" url:"-"`
 	// Determines whether the action is sent to the LLM as part of a conversation.
@@ -62,6 +68,12 @@ type ActionPatchRequest struct {
 	SideEffects *SideEffects `json:"sideEffects,omitempty" url:"-"`
 	// The Function version to bind this action to. A null value unbinds it, so the app's
 	// own handler runs it again.
+	//
+	// Bind a Function only to a action that your own app created, for example through Agent
+	// Designer or the Maven MCP server. An installed app registers its actions again on every
+	// install and update, which replaces what it set, so a action it owns can stop matching the
+	// Function. To run new code in place of such a action, create a new action owned by your app
+	// and bind that. The Function itself can belong to any app.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
 	// The parameters the action collects. A bound action's parameters must match its
 	// Function version's exactly, so moving to a version that declares different
@@ -84,6 +96,13 @@ func (a *ActionPatchRequest) require(field *big.Int) {
 func (a *ActionPatchRequest) SetAppID(appID *string) {
 	a.AppID = appID
 	a.require(actionPatchRequestFieldAppID)
+}
+
+// SetUserInteractionRequired sets the UserInteractionRequired field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *ActionPatchRequest) SetUserInteractionRequired(userInteractionRequired *bool) {
+	a.UserInteractionRequired = userInteractionRequired
+	a.require(actionPatchRequestFieldUserInteractionRequired)
 }
 
 // SetInstructions sets the Instructions field and marks it as non-optional;
@@ -345,6 +364,12 @@ type ActionRequest struct {
 	ActionID *EntityIDBase `json:"actionId" url:"actionId"`
 	// The Function version to bind this action to. A bound action runs exactly this version.
 	// Omitting it keeps the action's existing binding.
+	//
+	// Bind a Function only to a action that your own app created, for example through Agent
+	// Designer or the Maven MCP server. An installed app registers its actions again on every
+	// install and update, which replaces what it set, so a action it owns can stop matching the
+	// Function. To run new code in place of such a action, create a new action owned by your app
+	// and bind that. The Function itself can belong to any app.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

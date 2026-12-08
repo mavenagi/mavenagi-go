@@ -244,6 +244,28 @@ func (c *Client) ListTrafficConfigs(
 	return response.Body, nil
 }
 
+// List all working set edits associated with a specific agent variant. Intelligent field and charter edits are paged in `data`; the versioned agent settings staged are in `agentSettingEdits`, outside the page.
+//
+// <Note>**Required permission:** `read:agents`</Note>
+func (c *Client) ListEdits(
+	ctx context.Context,
+	// The referenceId of the agent variant to retrieve.
+	variantReferenceID string,
+	request *mavenagigo.WorkingSetEditsRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.WorkingSetEditsResponse, error) {
+	response, err := c.WithRawResponse.ListEdits(
+		ctx,
+		variantReferenceID,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
 // Get the edit staged for one entity in an agent variant's working set. A 404 means nothing is staged for it. `entityId.type` must be `INTELLIGENT_FIELD` or `CHARTER`; any other type is rejected with a 400. A versioned agent setting's staged edit is read with `getSettingEdit`.
 //
 // <Note>**Required permission:** `read:agents`</Note>

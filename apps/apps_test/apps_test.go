@@ -105,6 +105,25 @@ func TestAppsCreateOrUpdateWithWireMock(
 	VerifyRequestCount(t, "PUT", "/v1/apps", nil, 1)
 }
 
+func TestAppsGetWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	_, invocationErr := client.Apps.Get(
+		context.TODO(),
+		"appId",
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "GET", "/v1/apps/appId", nil, 1)
+}
+
 func TestAppsPatchWithWireMock(
 	t *testing.T,
 ) {

@@ -255,6 +255,62 @@ func (r *RawClient) SimulateCapability(
 	}, nil
 }
 
+func (r *RawClient) CheckForUpgrade(
+	ctx context.Context,
+	// Which kind of capability to check.
+	capabilityType *mavenagigo.CapabilityType,
+	// The capability's reference ID, unique within its type and app.
+	referenceID string,
+	request *mavenagigo.CheckCapabilityForUpgradeRequest,
+	opts ...option.RequestOption,
+) (*core.Response[*mavenagigo.CapabilityUpgradeCheck], error) {
+	options := core.NewRequestOptions(opts...)
+	baseURL := internal.ResolveBaseURL(
+		options.BaseURL,
+		r.baseURL,
+		"https://www.mavenagi-apis.com",
+	)
+	endpointURL := internal.EncodeURL(
+		baseURL+"/v1/capabilities/%v/%v/check-for-upgrade",
+		capabilityType,
+		referenceID,
+	)
+	queryParams, err := internal.QueryValues(request)
+	if err != nil {
+		return nil, err
+	}
+	if len(queryParams) > 0 {
+		endpointURL += "?" + queryParams.Encode()
+	}
+	headers := internal.MergeHeaders(
+		r.options.ToHeader(),
+		options.ToHeader(),
+	)
+	var response *mavenagigo.CapabilityUpgradeCheck
+	raw, err := r.caller.Call(
+		ctx,
+		&internal.CallParams{
+			URL:             endpointURL,
+			Method:          http.MethodGet,
+			Headers:         headers,
+			MaxAttempts:     options.MaxAttempts,
+			BodyProperties:  options.BodyProperties,
+			QueryParameters: options.QueryParameters,
+			Client:          options.HTTPClient,
+			Response:        &response,
+			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &core.Response[*mavenagigo.CapabilityUpgradeCheck]{
+		StatusCode: raw.StatusCode,
+		Header:     raw.Header,
+		Body:       response,
+	}, nil
+}
+
 func (r *RawClient) SearchCapabilities(
 	ctx context.Context,
 	request *mavenagigo.CapabilitiesSearchRequest,

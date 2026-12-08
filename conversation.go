@@ -317,7 +317,11 @@ type AskRequest struct {
 	TextFormat *TextFormat `json:"textFormat,omitempty" url:"textFormat,omitempty"`
 	// Externally supplied ID to uniquely identify the user that created this message. On a conversation
 	// with a `users` audience, a `USER_MESSAGE` ask from a user outside it is rejected with a 400.
-	UserID *EntityIDBase `json:"userId" url:"userId"`
+	//
+	// Required unless a person signed in through Maven for the token; otherwise, a missing `userId` is
+	// a 400. With a token that a person signed in for, you can omit it, and the ask is then from that
+	// person. In a simulation conversation, name a simulation user.
+	UserID *EntityIDBase `json:"userId,omitempty" url:"userId,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3147,7 +3151,7 @@ type ConversationRequest struct {
 	SpawnedFromConversationID *EntityID `json:"spawnedFromConversationId,omitempty" url:"spawnedFromConversationId,omitempty"`
 	// Who the conversation is for. Omit this field or send `allUsers` for a conversation that any of
 	// the agent's users may take part in. Send `users` to restrict the conversation to the listed users.
-	// A `USER` message from any other user, sent through `ask`, `askStream`, `appendNewMessages` or
+	// A `USER` message from any other user, sent through `ask`, `askSync`, `askStream`, `appendNewMessages` or
 	// this request's `messages` when this request creates the conversation, is rejected with a 400.
 	// Initializing an existing conversation saves none of its `messages`.
 	//

@@ -18,6 +18,7 @@ import (
 	core "github.com/mavenagi/mavenagi-go/core"
 	customers "github.com/mavenagi/mavenagi-go/customers"
 	events "github.com/mavenagi/mavenagi-go/events"
+	functions "github.com/mavenagi/mavenagi-go/functions"
 	inbox "github.com/mavenagi/mavenagi-go/inbox"
 	integrations "github.com/mavenagi/mavenagi-go/integrations"
 	intelligentfields "github.com/mavenagi/mavenagi-go/intelligentfields"
@@ -25,6 +26,7 @@ import (
 	knowledge "github.com/mavenagi/mavenagi-go/knowledge"
 	option "github.com/mavenagi/mavenagi-go/option"
 	organizations "github.com/mavenagi/mavenagi-go/organizations"
+	scenarios "github.com/mavenagi/mavenagi-go/scenarios"
 	segments "github.com/mavenagi/mavenagi-go/segments"
 	translations "github.com/mavenagi/mavenagi-go/translations"
 	triggers "github.com/mavenagi/mavenagi-go/triggers"
@@ -48,11 +50,13 @@ type MavenAGI struct {
 	Conversation         *conversation.Client
 	Customers            *customers.Client
 	Events               *events.Client
+	Functions            *functions.Client
 	Inbox                *inbox.Client
 	Integrations         *integrations.Client
 	IntelligentFields    *intelligentfields.Client
 	Knowledge            *knowledge.Client
 	Organizations        *organizations.Client
+	Scenarios            *scenarios.Client
 	Segments             *segments.Client
 	Translations         *translations.Client
 	Triggers             *triggers.Client
@@ -90,11 +94,13 @@ func NewMavenAGI(opts ...option.RequestOption) *MavenAGI {
 		Conversation:         conversation.NewClient(options),
 		Customers:            customers.NewClient(options),
 		Events:               events.NewClient(options),
+		Functions:            functions.NewClient(options),
 		Inbox:                inbox.NewClient(options),
 		Integrations:         integrations.NewClient(options),
 		IntelligentFields:    intelligentfields.NewClient(options),
 		Knowledge:            knowledge.NewClient(options),
 		Organizations:        organizations.NewClient(options),
+		Scenarios:            scenarios.NewClient(options),
 		Segments:             segments.NewClient(options),
 		Translations:         translations.NewClient(options),
 		Triggers:             triggers.NewClient(options),

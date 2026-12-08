@@ -72,11 +72,16 @@ func (c *Client) GetCapability(
 	return response.Body, nil
 }
 
-// Set whether the agent uses a capability, whatever kind it is. This is the publish and
-// unpublish operation, and it works the same way for every capability type.
+// Change the fields every capability has, whatever kind it is: whether the agent uses it,
+// its name and its description. Setting `status` is the publish and unpublish operation.
+// Only the fields present in the request body are changed.
 //
-// Everything else about a capability -- its name, its description, and any settings
-// particular to its kind -- is changed through that capability's own API.
+// An intelligent field's name cannot be changed after creation, so `name` is rejected for
+// one. An action, trigger or conversation kickoff takes a `name` or `description` only when
+// it has a `functionBinding`; for one without, the request fails with a 400. The app that
+// registered such a capability sets its name and description, and registers them again
+// when it is installed or updated. Settings particular to a kind are changed through that
+// capability's own API.
 //
 // <Note>**Required permission:** `edit:agents`</Note>
 func (c *Client) PatchCapability(
@@ -157,6 +162,40 @@ func (c *Client) SimulateCapability(
 	opts ...option.RequestOption,
 ) (*mavenagigo.CapabilitySimulationResult, error) {
 	response, err := c.WithRawResponse.SimulateCapability(
+		ctx,
+		capabilityType,
+		referenceID,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
+// Compare the Function version a capability is bound to with its Function's published
+// version, and list how the published version's parameters differ from the bound one's.
+//
+// An upgrade is available when the capability is bound, its Function has not been deleted,
+// and the Function's published version was created after the bound one. Adopt it by patching
+// the capability's `functionBinding` through its own API, with an Action's
+// `userFormParameters` in the same request when the parameters change.
+//
+// Only Actions, Triggers and Conversation Kickoffs can be bound to a Function, so any other
+// type is rejected with a 400.
+//
+// <Note>**Required permission:** `read:agents`</Note>
+func (c *Client) CheckForUpgrade(
+	ctx context.Context,
+	// Which kind of capability to check.
+	capabilityType *mavenagigo.CapabilityType,
+	// The capability's reference ID, unique within its type and app.
+	referenceID string,
+	request *mavenagigo.CheckCapabilityForUpgradeRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.CapabilityUpgradeCheck, error) {
+	response, err := c.WithRawResponse.CheckForUpgrade(
 		ctx,
 		capabilityType,
 		referenceID,

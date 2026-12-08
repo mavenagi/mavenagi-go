@@ -61,6 +61,26 @@ func VerifyRequestCount(
 	require.Equal(t, expected, len(result.Requests))
 }
 
+func TestOrganizationsSearchWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.OrganizationsSearchRequest{}
+	_, invocationErr := client.Organizations.Search(
+		context.TODO(),
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/organizations", nil, 1)
+}
+
 func TestOrganizationsCreateWithWireMock(
 	t *testing.T,
 ) {

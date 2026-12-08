@@ -12,17 +12,22 @@ import (
 
 var (
 	partialUpdateRequestFieldAppID           = big.NewInt(1 << 0)
-	partialUpdateRequestFieldEnabled         = big.NewInt(1 << 1)
-	partialUpdateRequestFieldCondition       = big.NewInt(1 << 2)
-	partialUpdateRequestFieldSchedule        = big.NewInt(1 << 3)
-	partialUpdateRequestFieldWait            = big.NewInt(1 << 4)
-	partialUpdateRequestFieldRateLimit       = big.NewInt(1 << 5)
-	partialUpdateRequestFieldFunctionBinding = big.NewInt(1 << 6)
+	partialUpdateRequestFieldType            = big.NewInt(1 << 1)
+	partialUpdateRequestFieldEnabled         = big.NewInt(1 << 2)
+	partialUpdateRequestFieldCondition       = big.NewInt(1 << 3)
+	partialUpdateRequestFieldSchedule        = big.NewInt(1 << 4)
+	partialUpdateRequestFieldWait            = big.NewInt(1 << 5)
+	partialUpdateRequestFieldRateLimit       = big.NewInt(1 << 6)
+	partialUpdateRequestFieldFunctionBinding = big.NewInt(1 << 7)
 )
 
 type PartialUpdateRequest struct {
 	// The App ID of the trigger to update. If not provided, the ID of the calling app will be used.
 	AppID *string `json:"-" url:"appId,omitempty"`
+	// The type of event the trigger handles. Only a trigger bound to a Function, after
+	// this request, takes it; for any other trigger the request fails with a 400, because
+	// the app that registered the trigger sets its type again on every install and update.
+	Type *EventTriggerType `json:"type,omitempty" url:"-"`
 	// Whether the trigger will be called by Maven.
 	Enabled *bool `json:"enabled,omitempty" url:"-"`
 	// Narrows which events fire this trigger. Omitted leaves the current condition alone; an explicit null removes it, so the trigger fires for every event again.
@@ -35,6 +40,12 @@ type PartialUpdateRequest struct {
 	RateLimit *TriggerRateLimit `json:"rateLimit,omitempty" url:"-"`
 	// The Function version to bind this trigger to. A null value unbinds it, so the app's
 	// own handler runs it again.
+	//
+	// Bind a Function only to a trigger that your own app created, for example through Agent
+	// Designer or the Maven MCP server. An installed app registers its triggers again on every
+	// install and update, which replaces what it set, so a trigger it owns can stop matching the
+	// Function. To run new code in place of such a trigger, create a new trigger owned by your app
+	// and bind that. The Function itself can belong to any app.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -53,6 +64,13 @@ func (p *PartialUpdateRequest) require(field *big.Int) {
 func (p *PartialUpdateRequest) SetAppID(appID *string) {
 	p.AppID = appID
 	p.require(partialUpdateRequestFieldAppID)
+}
+
+// SetType sets the Type field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PartialUpdateRequest) SetType(type_ *EventTriggerType) {
+	p.Type = type_
+	p.require(partialUpdateRequestFieldType)
 }
 
 // SetEnabled sets the Enabled field and marks it as non-optional;
@@ -524,6 +542,12 @@ type EventTriggerRequest struct {
 	TriggerID *EntityIDBase `json:"triggerId" url:"triggerId"`
 	// The Function version to bind this trigger to. A bound trigger runs exactly this version.
 	// Omitting it keeps the trigger's existing binding.
+	//
+	// Bind a Function only to a trigger that your own app created, for example through Agent
+	// Designer or the Maven MCP server. An installed app registers its triggers again on every
+	// install and update, which replaces what it set, so a trigger it owns can stop matching the
+	// Function. To run new code in place of such a trigger, create a new trigger owned by your app
+	// and bind that. The Function itself can belong to any app.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

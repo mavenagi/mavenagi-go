@@ -440,6 +440,53 @@ func (r *RawClient) ListTrafficConfigs(
 	}, nil
 }
 
+func (r *RawClient) ListEdits(
+	ctx context.Context,
+	// The referenceId of the agent variant to retrieve.
+	variantReferenceID string,
+	request *mavenagigo.WorkingSetEditsRequest,
+	opts ...option.RequestOption,
+) (*core.Response[*mavenagigo.WorkingSetEditsResponse], error) {
+	options := core.NewRequestOptions(opts...)
+	baseURL := internal.ResolveBaseURL(
+		options.BaseURL,
+		r.baseURL,
+		"https://www.mavenagi-apis.com",
+	)
+	endpointURL := internal.EncodeURL(
+		baseURL+"/v1/agent-variants/%v/working-set",
+		variantReferenceID,
+	)
+	headers := internal.MergeHeaders(
+		r.options.ToHeader(),
+		options.ToHeader(),
+	)
+	var response *mavenagigo.WorkingSetEditsResponse
+	raw, err := r.caller.Call(
+		ctx,
+		&internal.CallParams{
+			URL:             endpointURL,
+			Method:          http.MethodPost,
+			Headers:         headers,
+			MaxAttempts:     options.MaxAttempts,
+			BodyProperties:  options.BodyProperties,
+			QueryParameters: options.QueryParameters,
+			Client:          options.HTTPClient,
+			Request:         request,
+			Response:        &response,
+			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &core.Response[*mavenagigo.WorkingSetEditsResponse]{
+		StatusCode: raw.StatusCode,
+		Header:     raw.Header,
+		Body:       response,
+	}, nil
+}
+
 func (r *RawClient) GetEntityEdit(
 	ctx context.Context,
 	// The referenceId of the agent variant.

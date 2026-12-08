@@ -27,6 +27,12 @@ type CreateConversationKickoffRequest struct {
 	Description *string `json:"description,omitempty" url:"-"`
 	// The Function version to bind this kickoff to. A bound kickoff runs exactly this
 	// version. Omitting it keeps the kickoff's existing binding.
+	//
+	// Bind a Function only to a kickoff that your own app created, for example through Agent
+	// Designer or the Maven MCP server. An installed app registers its kickoffs again on every
+	// install and update, which replaces what it set, so a kickoff it owns can stop matching the
+	// Function. To run new code in place of such a kickoff, create a new kickoff owned by your app
+	// and bind that. The Function itself can belong to any app.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -66,6 +72,49 @@ func (c *CreateConversationKickoffRequest) SetDescription(description *string) {
 func (c *CreateConversationKickoffRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
 	c.FunctionBinding = functionBinding
 	c.require(createConversationKickoffRequestFieldFunctionBinding)
+}
+
+var (
+	patchConversationKickoffRequestFieldAppID           = big.NewInt(1 << 0)
+	patchConversationKickoffRequestFieldFunctionBinding = big.NewInt(1 << 1)
+)
+
+type PatchConversationKickoffRequest struct {
+	// The App ID of the kickoff to patch. If not provided the ID of the calling app will be used.
+	AppID *string `json:"appId,omitempty" url:"-"`
+	// The Function version to bind this kickoff to. A null value unbinds it, so the app's
+	// own handler runs it again.
+	//
+	// Bind a Function only to a kickoff that your own app created, for example through Agent
+	// Designer or the Maven MCP server. An installed app registers its kickoffs again on every
+	// install and update, which replaces what it set, so a kickoff it owns can stop matching the
+	// Function. To run new code in place of such a kickoff, create a new kickoff owned by your app
+	// and bind that. The Function itself can belong to any app.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+}
+
+func (p *PatchConversationKickoffRequest) require(field *big.Int) {
+	if p.explicitFields == nil {
+		p.explicitFields = big.NewInt(0)
+	}
+	p.explicitFields.Or(p.explicitFields, field)
+}
+
+// SetAppID sets the AppID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PatchConversationKickoffRequest) SetAppID(appID *string) {
+	p.AppID = appID
+	p.require(patchConversationKickoffRequestFieldAppID)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PatchConversationKickoffRequest) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	p.FunctionBinding = functionBinding
+	p.require(patchConversationKickoffRequestFieldFunctionBinding)
 }
 
 // A Conversation Kickoff installed on an agent: code that runs when a conversation is created,

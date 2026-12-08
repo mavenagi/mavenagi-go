@@ -11,6 +11,32 @@ import (
 )
 
 var (
+	checkCapabilityForUpgradeRequestFieldAppID = big.NewInt(1 << 0)
+)
+
+type CheckCapabilityForUpgradeRequest struct {
+	// The app that owns the capability. Defaults to the calling app.
+	AppID *string `json:"-" url:"appId,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+}
+
+func (c *CheckCapabilityForUpgradeRequest) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetAppID sets the AppID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CheckCapabilityForUpgradeRequest) SetAppID(appID *string) {
+	c.AppID = appID
+	c.require(checkCapabilityForUpgradeRequestFieldAppID)
+}
+
+var (
 	deleteCapabilityByTypeRequestFieldAppID              = big.NewInt(1 << 0)
 	deleteCapabilityByTypeRequestFieldVariantReferenceID = big.NewInt(1 << 1)
 	deleteCapabilityByTypeRequestFieldVariantAppID       = big.NewInt(1 << 2)
@@ -120,6 +146,8 @@ var (
 	patchCapabilityByTypeRequestFieldVariantReferenceID = big.NewInt(1 << 1)
 	patchCapabilityByTypeRequestFieldVariantAppID       = big.NewInt(1 << 2)
 	patchCapabilityByTypeRequestFieldStatus             = big.NewInt(1 << 3)
+	patchCapabilityByTypeRequestFieldName               = big.NewInt(1 << 4)
+	patchCapabilityByTypeRequestFieldDescription        = big.NewInt(1 << 5)
 )
 
 type PatchCapabilityByTypeRequest struct {
@@ -136,6 +164,11 @@ type PatchCapabilityByTypeRequest struct {
 	// Whether the agent uses this capability. Use ACTIVE to start and INACTIVE to stop;
 	// deleting is done through the delete endpoint, so DELETED is rejected here.
 	Status *CapabilityStatus `json:"status,omitempty" url:"-"`
+	// The capability's display name. Must not be blank.
+	Name *string `json:"name,omitempty" url:"-"`
+	// What the capability does. Must not be blank. An intelligent field's description
+	// is at most 1024 characters.
+	Description *string `json:"description,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -174,6 +207,20 @@ func (p *PatchCapabilityByTypeRequest) SetVariantAppID(variantAppID *string) {
 func (p *PatchCapabilityByTypeRequest) SetStatus(status *CapabilityStatus) {
 	p.Status = status
 	p.require(patchCapabilityByTypeRequestFieldStatus)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PatchCapabilityByTypeRequest) SetName(name *string) {
+	p.Name = name
+	p.require(patchCapabilityByTypeRequestFieldName)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PatchCapabilityByTypeRequest) SetDescription(description *string) {
+	p.Description = description
+	p.require(patchCapabilityByTypeRequestFieldDescription)
 }
 
 var (
@@ -2317,6 +2364,140 @@ func (c *CapabilitySummary) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+// Whether a capability's Function has a newer published version, and what adopting it changes.
+var (
+	capabilityUpgradeCheckFieldFunctionBinding  = big.NewInt(1 << 0)
+	capabilityUpgradeCheckFieldPublishedVersion = big.NewInt(1 << 1)
+	capabilityUpgradeCheckFieldUpgradeAvailable = big.NewInt(1 << 2)
+	capabilityUpgradeCheckFieldParameterChanges = big.NewInt(1 << 3)
+)
+
+type CapabilityUpgradeCheck struct {
+	// The Function version the capability runs. Absent when it is unbound.
+	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
+	// The Function's published version, in the shape `functionBinding` takes, so adopting it is
+	// a patch with this value. Absent when the capability is unbound, its Function has been
+	// deleted, or the Function has no published version.
+	PublishedVersion *FunctionVersionBinding `json:"publishedVersion,omitempty" url:"publishedVersion,omitempty"`
+	// Whether `publishedVersion` was created after the version in `functionBinding`.
+	UpgradeAvailable bool `json:"upgradeAvailable" url:"upgradeAvailable"`
+	// How the parameters `publishedVersion` declares differ from the ones the bound version
+	// declares. Set when `upgradeAvailable` is true.
+	ParameterChanges *FunctionParameterChanges `json:"parameterChanges,omitempty" url:"parameterChanges,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *CapabilityUpgradeCheck) GetFunctionBinding() *FunctionVersionBinding {
+	if c == nil {
+		return nil
+	}
+	return c.FunctionBinding
+}
+
+func (c *CapabilityUpgradeCheck) GetPublishedVersion() *FunctionVersionBinding {
+	if c == nil {
+		return nil
+	}
+	return c.PublishedVersion
+}
+
+func (c *CapabilityUpgradeCheck) GetUpgradeAvailable() bool {
+	if c == nil {
+		return false
+	}
+	return c.UpgradeAvailable
+}
+
+func (c *CapabilityUpgradeCheck) GetParameterChanges() *FunctionParameterChanges {
+	if c == nil {
+		return nil
+	}
+	return c.ParameterChanges
+}
+
+func (c *CapabilityUpgradeCheck) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *CapabilityUpgradeCheck) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetFunctionBinding sets the FunctionBinding field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityUpgradeCheck) SetFunctionBinding(functionBinding *FunctionVersionBinding) {
+	c.FunctionBinding = functionBinding
+	c.require(capabilityUpgradeCheckFieldFunctionBinding)
+}
+
+// SetPublishedVersion sets the PublishedVersion field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityUpgradeCheck) SetPublishedVersion(publishedVersion *FunctionVersionBinding) {
+	c.PublishedVersion = publishedVersion
+	c.require(capabilityUpgradeCheckFieldPublishedVersion)
+}
+
+// SetUpgradeAvailable sets the UpgradeAvailable field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityUpgradeCheck) SetUpgradeAvailable(upgradeAvailable bool) {
+	c.UpgradeAvailable = upgradeAvailable
+	c.require(capabilityUpgradeCheckFieldUpgradeAvailable)
+}
+
+// SetParameterChanges sets the ParameterChanges field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityUpgradeCheck) SetParameterChanges(parameterChanges *FunctionParameterChanges) {
+	c.ParameterChanges = parameterChanges
+	c.require(capabilityUpgradeCheckFieldParameterChanges)
+}
+
+func (c *CapabilityUpgradeCheck) UnmarshalJSON(data []byte) error {
+	type unmarshaler CapabilityUpgradeCheck
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*c = CapabilityUpgradeCheck(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *c)
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *CapabilityUpgradeCheck) MarshalJSON() ([]byte, error) {
+	type embed CapabilityUpgradeCheck
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*c),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *CapabilityUpgradeCheck) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
 // The conversation and user a capability runs in, supplied directly rather than read from an
 // existing conversation or agent user. Shared by every capability that runs inside a
 // conversation. Each field defaults to empty.
@@ -2821,6 +3002,325 @@ func (c *ConversationKickoffSimulationInput) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", c)
+}
+
+var (
+	functionParameterFieldName = big.NewInt(1 << 0)
+	functionParameterFieldType = big.NewInt(1 << 1)
+)
+
+type FunctionParameter struct {
+	Name string                `json:"name" url:"name"`
+	Type FunctionParameterType `json:"type" url:"type"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (f *FunctionParameter) GetName() string {
+	if f == nil {
+		return ""
+	}
+	return f.Name
+}
+
+func (f *FunctionParameter) GetType() FunctionParameterType {
+	if f == nil {
+		return ""
+	}
+	return f.Type
+}
+
+func (f *FunctionParameter) GetExtraProperties() map[string]interface{} {
+	return f.extraProperties
+}
+
+func (f *FunctionParameter) require(field *big.Int) {
+	if f.explicitFields == nil {
+		f.explicitFields = big.NewInt(0)
+	}
+	f.explicitFields.Or(f.explicitFields, field)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameter) SetName(name string) {
+	f.Name = name
+	f.require(functionParameterFieldName)
+}
+
+// SetType sets the Type field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameter) SetType(type_ FunctionParameterType) {
+	f.Type = type_
+	f.require(functionParameterFieldType)
+}
+
+func (f *FunctionParameter) UnmarshalJSON(data []byte) error {
+	type unmarshaler FunctionParameter
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*f = FunctionParameter(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *f)
+	if err != nil {
+		return err
+	}
+	f.extraProperties = extraProperties
+	f.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (f *FunctionParameter) MarshalJSON() ([]byte, error) {
+	type embed FunctionParameter
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*f),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, f.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (f *FunctionParameter) String() string {
+	if len(f.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(f.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(f); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", f)
+}
+
+var (
+	functionParameterChangesFieldAdded       = big.NewInt(1 << 0)
+	functionParameterChangesFieldRemoved     = big.NewInt(1 << 1)
+	functionParameterChangesFieldTypeChanged = big.NewInt(1 << 2)
+)
+
+type FunctionParameterChanges struct {
+	// Parameters the published version declares and the bound version does not.
+	Added []*FunctionParameter `json:"added" url:"added"`
+	// Parameters the bound version declares and the published version does not.
+	Removed []*FunctionParameter `json:"removed" url:"removed"`
+	// Parameters both versions declare, with different types.
+	TypeChanged []*FunctionParameterTypeChange `json:"typeChanged" url:"typeChanged"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (f *FunctionParameterChanges) GetAdded() []*FunctionParameter {
+	if f == nil {
+		return nil
+	}
+	return f.Added
+}
+
+func (f *FunctionParameterChanges) GetRemoved() []*FunctionParameter {
+	if f == nil {
+		return nil
+	}
+	return f.Removed
+}
+
+func (f *FunctionParameterChanges) GetTypeChanged() []*FunctionParameterTypeChange {
+	if f == nil {
+		return nil
+	}
+	return f.TypeChanged
+}
+
+func (f *FunctionParameterChanges) GetExtraProperties() map[string]interface{} {
+	return f.extraProperties
+}
+
+func (f *FunctionParameterChanges) require(field *big.Int) {
+	if f.explicitFields == nil {
+		f.explicitFields = big.NewInt(0)
+	}
+	f.explicitFields.Or(f.explicitFields, field)
+}
+
+// SetAdded sets the Added field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameterChanges) SetAdded(added []*FunctionParameter) {
+	f.Added = added
+	f.require(functionParameterChangesFieldAdded)
+}
+
+// SetRemoved sets the Removed field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameterChanges) SetRemoved(removed []*FunctionParameter) {
+	f.Removed = removed
+	f.require(functionParameterChangesFieldRemoved)
+}
+
+// SetTypeChanged sets the TypeChanged field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameterChanges) SetTypeChanged(typeChanged []*FunctionParameterTypeChange) {
+	f.TypeChanged = typeChanged
+	f.require(functionParameterChangesFieldTypeChanged)
+}
+
+func (f *FunctionParameterChanges) UnmarshalJSON(data []byte) error {
+	type unmarshaler FunctionParameterChanges
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*f = FunctionParameterChanges(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *f)
+	if err != nil {
+		return err
+	}
+	f.extraProperties = extraProperties
+	f.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (f *FunctionParameterChanges) MarshalJSON() ([]byte, error) {
+	type embed FunctionParameterChanges
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*f),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, f.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (f *FunctionParameterChanges) String() string {
+	if len(f.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(f.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(f); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", f)
+}
+
+var (
+	functionParameterTypeChangeFieldName = big.NewInt(1 << 0)
+	functionParameterTypeChangeFieldFrom = big.NewInt(1 << 1)
+	functionParameterTypeChangeFieldTo   = big.NewInt(1 << 2)
+)
+
+type FunctionParameterTypeChange struct {
+	Name string `json:"name" url:"name"`
+	// The type the bound version declares.
+	From FunctionParameterType `json:"from" url:"from"`
+	// The type the published version declares.
+	To FunctionParameterType `json:"to" url:"to"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (f *FunctionParameterTypeChange) GetName() string {
+	if f == nil {
+		return ""
+	}
+	return f.Name
+}
+
+func (f *FunctionParameterTypeChange) GetFrom() FunctionParameterType {
+	if f == nil {
+		return ""
+	}
+	return f.From
+}
+
+func (f *FunctionParameterTypeChange) GetTo() FunctionParameterType {
+	if f == nil {
+		return ""
+	}
+	return f.To
+}
+
+func (f *FunctionParameterTypeChange) GetExtraProperties() map[string]interface{} {
+	return f.extraProperties
+}
+
+func (f *FunctionParameterTypeChange) require(field *big.Int) {
+	if f.explicitFields == nil {
+		f.explicitFields = big.NewInt(0)
+	}
+	f.explicitFields.Or(f.explicitFields, field)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameterTypeChange) SetName(name string) {
+	f.Name = name
+	f.require(functionParameterTypeChangeFieldName)
+}
+
+// SetFrom sets the From field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameterTypeChange) SetFrom(from FunctionParameterType) {
+	f.From = from
+	f.require(functionParameterTypeChangeFieldFrom)
+}
+
+// SetTo sets the To field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (f *FunctionParameterTypeChange) SetTo(to FunctionParameterType) {
+	f.To = to
+	f.require(functionParameterTypeChangeFieldTo)
+}
+
+func (f *FunctionParameterTypeChange) UnmarshalJSON(data []byte) error {
+	type unmarshaler FunctionParameterTypeChange
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*f = FunctionParameterTypeChange(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *f)
+	if err != nil {
+		return err
+	}
+	f.extraProperties = extraProperties
+	f.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (f *FunctionParameterTypeChange) MarshalJSON() ([]byte, error) {
+	type embed FunctionParameterTypeChange
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*f),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, f.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (f *FunctionParameterTypeChange) String() string {
+	if len(f.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(f.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(f); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", f)
 }
 
 // A user described in full by the caller, for one run only. Nothing is looked up or stored,

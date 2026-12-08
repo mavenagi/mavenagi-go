@@ -49,16 +49,17 @@ func (g *GetVersionedAgentSettingsRequest) SetVariantAppID(variantAppID *string)
 var (
 	agentPatchRequestFieldName                                     = big.NewInt(1 << 0)
 	agentPatchRequestFieldEnvironment                              = big.NewInt(1 << 1)
-	agentPatchRequestFieldDefaultTimezone                          = big.NewInt(1 << 2)
-	agentPatchRequestFieldEnabledPiiCategories                     = big.NewInt(1 << 3)
-	agentPatchRequestFieldMigrations                               = big.NewInt(1 << 4)
-	agentPatchRequestFieldSystemFallbackMessage                    = big.NewInt(1 << 5)
-	agentPatchRequestFieldPersona                                  = big.NewInt(1 << 6)
-	agentPatchRequestFieldAdditionalPromptText                     = big.NewInt(1 << 7)
-	agentPatchRequestFieldCategoryGenerationPromptText             = big.NewInt(1 << 8)
-	agentPatchRequestFieldCategoryIntelligentFieldID               = big.NewInt(1 << 9)
-	agentPatchRequestFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 10)
-	agentPatchRequestFieldRejectQuestionsWithoutKnowledge          = big.NewInt(1 << 11)
+	agentPatchRequestFieldStatus                                   = big.NewInt(1 << 2)
+	agentPatchRequestFieldDefaultTimezone                          = big.NewInt(1 << 3)
+	agentPatchRequestFieldEnabledPiiCategories                     = big.NewInt(1 << 4)
+	agentPatchRequestFieldMigrations                               = big.NewInt(1 << 5)
+	agentPatchRequestFieldSystemFallbackMessage                    = big.NewInt(1 << 6)
+	agentPatchRequestFieldPersona                                  = big.NewInt(1 << 7)
+	agentPatchRequestFieldAdditionalPromptText                     = big.NewInt(1 << 8)
+	agentPatchRequestFieldCategoryGenerationPromptText             = big.NewInt(1 << 9)
+	agentPatchRequestFieldCategoryIntelligentFieldID               = big.NewInt(1 << 10)
+	agentPatchRequestFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 11)
+	agentPatchRequestFieldRejectQuestionsWithoutKnowledge          = big.NewInt(1 << 12)
 )
 
 type AgentPatchRequest struct {
@@ -66,6 +67,8 @@ type AgentPatchRequest struct {
 	Name *string `json:"name,omitempty" url:"-"`
 	// The environment of the agent.
 	Environment *AgentEnvironment `json:"environment,omitempty" url:"-"`
+	// Archive the agent with `INACTIVE`, or bring an archived agent back with `ACTIVE`. See `Agent.status`.
+	Status *AgentStatus `json:"status,omitempty" url:"-"`
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
 	DefaultTimezone *string `json:"defaultTimezone,omitempty" url:"-"`
 	// The PII categories that are enabled for the agent. The set replaces the agent's
@@ -125,6 +128,13 @@ func (a *AgentPatchRequest) SetName(name *string) {
 func (a *AgentPatchRequest) SetEnvironment(environment *AgentEnvironment) {
 	a.Environment = environment
 	a.require(agentPatchRequestFieldEnvironment)
+}
+
+// SetStatus sets the Status field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentPatchRequest) SetStatus(status *AgentStatus) {
+	a.Status = status
+	a.require(agentPatchRequestFieldStatus)
 }
 
 // SetDefaultTimezone sets the DefaultTimezone field and marks it as non-optional;
@@ -253,12 +263,13 @@ var (
 	agentFieldCreatedBy                  = big.NewInt(1 << 4)
 	agentFieldUpdatedBy                  = big.NewInt(1 << 5)
 	agentFieldEnvironment                = big.NewInt(1 << 6)
-	agentFieldDefaultTimezone            = big.NewInt(1 << 7)
-	agentFieldEnabledPiiCategories       = big.NewInt(1 << 8)
-	agentFieldMigrations                 = big.NewInt(1 << 9)
-	agentFieldSystemFallbackMessage      = big.NewInt(1 << 10)
-	agentFieldPrompting                  = big.NewInt(1 << 11)
-	agentFieldCategoryIntelligentFieldID = big.NewInt(1 << 12)
+	agentFieldStatus                     = big.NewInt(1 << 7)
+	agentFieldDefaultTimezone            = big.NewInt(1 << 8)
+	agentFieldEnabledPiiCategories       = big.NewInt(1 << 9)
+	agentFieldMigrations                 = big.NewInt(1 << 10)
+	agentFieldSystemFallbackMessage      = big.NewInt(1 << 11)
+	agentFieldPrompting                  = big.NewInt(1 << 12)
+	agentFieldCategoryIntelligentFieldID = big.NewInt(1 << 13)
 )
 
 type Agent struct {
@@ -276,6 +287,8 @@ type Agent struct {
 	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// The environment of the agent. Default is `DEMO`.
 	Environment AgentEnvironment `json:"environment" url:"environment"`
+	// Whether the agent is archived (`INACTIVE`) or in use (`ACTIVE`). Agents start `ACTIVE`; set it through `patch`.
+	Status AgentStatus `json:"status" url:"status"`
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
 	DefaultTimezone string `json:"defaultTimezone" url:"defaultTimezone"`
 	// The PII categories that are enabled for the agent.
@@ -355,6 +368,13 @@ func (a *Agent) GetEnvironment() AgentEnvironment {
 		return ""
 	}
 	return a.Environment
+}
+
+func (a *Agent) GetStatus() AgentStatus {
+	if a == nil {
+		return ""
+	}
+	return a.Status
 }
 
 func (a *Agent) GetDefaultTimezone() string {
@@ -457,6 +477,13 @@ func (a *Agent) SetUpdatedBy(updatedBy *ChangeAuthor) {
 func (a *Agent) SetEnvironment(environment AgentEnvironment) {
 	a.Environment = environment
 	a.require(agentFieldEnvironment)
+}
+
+// SetStatus sets the Status field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *Agent) SetStatus(status AgentStatus) {
+	a.Status = status
+	a.require(agentFieldStatus)
 }
 
 // SetDefaultTimezone sets the DefaultTimezone field and marks it as non-optional;
@@ -1047,6 +1074,31 @@ func NewAgentSettingNameFromString(s string) (AgentSettingName, error) {
 }
 
 func (a AgentSettingName) Ptr() *AgentSettingName {
+	return &a
+}
+
+// Where an agent is in its lifecycle. A deleted agent is never returned.
+type AgentStatus string
+
+const (
+	// The agent is in use.
+	AgentStatusActive AgentStatus = "ACTIVE"
+	// The agent is archived: marked as no longer in use. It still works as an `ACTIVE` agent does, answering conversations and running its triggers and apps, and it can be read and edited. Archived agents that stay unused may be deleted automatically in the future.
+	AgentStatusInactive AgentStatus = "INACTIVE"
+)
+
+func NewAgentStatusFromString(s string) (AgentStatus, error) {
+	switch s {
+	case "ACTIVE":
+		return AgentStatusActive, nil
+	case "INACTIVE":
+		return AgentStatusInactive, nil
+	}
+	var t AgentStatus
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (a AgentStatus) Ptr() *AgentStatus {
 	return &a
 }
 

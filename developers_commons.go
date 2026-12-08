@@ -9,6 +9,384 @@ import (
 	big "math/big"
 )
 
+// An app your organization owns, with how Maven hosts it.
+// The instructions, installationInstructions, previewUrl and links are as written, placeholders included.
+// The hosting fields are App Studio's, so only the prerelease SDK has them.
+var (
+	appFieldDescription              = big.NewInt(1 << 0)
+	appFieldShortDescription         = big.NewInt(1 << 1)
+	appFieldCategories               = big.NewInt(1 << 2)
+	appFieldCapabilities             = big.NewInt(1 << 3)
+	appFieldID                       = big.NewInt(1 << 4)
+	appFieldName                     = big.NewInt(1 << 5)
+	appFieldDeveloperOrganizationID  = big.NewInt(1 << 6)
+	appFieldCreator                  = big.NewInt(1 << 7)
+	appFieldVisibility               = big.NewInt(1 << 8)
+	appFieldLogoURL                  = big.NewInt(1 << 9)
+	appFieldIsAgentApp               = big.NewInt(1 << 10)
+	appFieldInstallationInstructions = big.NewInt(1 << 11)
+	appFieldInstructions             = big.NewInt(1 << 12)
+	appFieldLinks                    = big.NewInt(1 << 13)
+	appFieldSettingsSchema           = big.NewInt(1 << 14)
+	appFieldPreviewURL               = big.NewInt(1 << 15)
+	appFieldRequestedPermissions     = big.NewInt(1 << 16)
+	appFieldInstallCount             = big.NewInt(1 << 17)
+)
+
+type App struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
+	// Unique, immutable identifier for the app, used as `appId` everywhere in the API.
+	ID string `json:"id" url:"id"`
+	// Display name shown in the app directory.
+	Name string `json:"name" url:"name"`
+	// Id of the organization that authored the app, which is not the organization it is installed in.
+	DeveloperOrganizationID string `json:"developerOrganizationId" url:"developerOrganizationId"`
+	// Public profile of the authoring organization, for attribution in the directory.
+	Creator *DeveloperOrganization `json:"creator,omitempty" url:"creator,omitempty"`
+	// Who can discover the app. PUBLIC is listed for every organization; PRIVATE is limited to the
+	// authoring organization and any organization it has been shared with; IN_DEVELOPMENT is not
+	// yet listed.
+	Visibility AppVisibility `json:"visibility" url:"visibility"`
+	// URL of the app's logo. Presigned and short-lived when the logo is stored by Maven.
+	LogoURL *string `json:"logoUrl,omitempty" url:"logoUrl,omitempty"`
+	// Whether this app is an auto-provisioned agent app created for a specific agent.
+	IsAgentApp *bool `json:"isAgentApp,omitempty" url:"isAgentApp,omitempty"`
+	// Guidance shown while installing the app, for example how to obtain the credentials it asks for.
+	// May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${agentId}`.
+	InstallationInstructions *string `json:"installationInstructions,omitempty" url:"installationInstructions,omitempty"`
+	// Guidance shown once the app is installed. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders), settings included.
+	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
+	// Supporting links published by the author, such as documentation or a privacy policy. Their URLs
+	// may use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${appHost}`, but never settings: links are public.
+	Links []*Link `json:"links" url:"links"`
+	// The settings the app accepts. Drives the install form, and describes which values are files
+	// rather than plain values.
+	SettingsSchema SettingsSchema `json:"settingsSchema" url:"settingsSchema"`
+	// URL of a preview image or demo for the app's detail page. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as
+	// `${appHost}` and `${settings.region}`.
+	PreviewURL *string `json:"previewUrl,omitempty" url:"previewUrl,omitempty"`
+	// The Maven API permissions the app gets: its Functions when they run, and an app with a hosted
+	// deployment when it calls the API.
+	RequestedPermissions []string `json:"requestedPermissions" url:"requestedPermissions"`
+	// The number of agents the app is installed on.
+	InstallCount int `json:"installCount" url:"installCount"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *App) GetDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Description
+}
+
+func (a *App) GetShortDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.ShortDescription
+}
+
+func (a *App) GetCategories() []AppCategory {
+	if a == nil {
+		return nil
+	}
+	return a.Categories
+}
+
+func (a *App) GetCapabilities() []AppCapability {
+	if a == nil {
+		return nil
+	}
+	return a.Capabilities
+}
+
+func (a *App) GetID() string {
+	if a == nil {
+		return ""
+	}
+	return a.ID
+}
+
+func (a *App) GetName() string {
+	if a == nil {
+		return ""
+	}
+	return a.Name
+}
+
+func (a *App) GetDeveloperOrganizationID() string {
+	if a == nil {
+		return ""
+	}
+	return a.DeveloperOrganizationID
+}
+
+func (a *App) GetCreator() *DeveloperOrganization {
+	if a == nil {
+		return nil
+	}
+	return a.Creator
+}
+
+func (a *App) GetVisibility() AppVisibility {
+	if a == nil {
+		return ""
+	}
+	return a.Visibility
+}
+
+func (a *App) GetLogoURL() *string {
+	if a == nil {
+		return nil
+	}
+	return a.LogoURL
+}
+
+func (a *App) GetIsAgentApp() *bool {
+	if a == nil {
+		return nil
+	}
+	return a.IsAgentApp
+}
+
+func (a *App) GetInstallationInstructions() *string {
+	if a == nil {
+		return nil
+	}
+	return a.InstallationInstructions
+}
+
+func (a *App) GetInstructions() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Instructions
+}
+
+func (a *App) GetLinks() []*Link {
+	if a == nil {
+		return nil
+	}
+	return a.Links
+}
+
+func (a *App) GetSettingsSchema() SettingsSchema {
+	if a == nil {
+		return nil
+	}
+	return a.SettingsSchema
+}
+
+func (a *App) GetPreviewURL() *string {
+	if a == nil {
+		return nil
+	}
+	return a.PreviewURL
+}
+
+func (a *App) GetRequestedPermissions() []string {
+	if a == nil {
+		return nil
+	}
+	return a.RequestedPermissions
+}
+
+func (a *App) GetInstallCount() int {
+	if a == nil {
+		return 0
+	}
+	return a.InstallCount
+}
+
+func (a *App) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *App) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetDescription(description *string) {
+	a.Description = description
+	a.require(appFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetShortDescription(shortDescription *string) {
+	a.ShortDescription = shortDescription
+	a.require(appFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetCategories(categories []AppCategory) {
+	a.Categories = categories
+	a.require(appFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetCapabilities(capabilities []AppCapability) {
+	a.Capabilities = capabilities
+	a.require(appFieldCapabilities)
+}
+
+// SetID sets the ID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetID(id string) {
+	a.ID = id
+	a.require(appFieldID)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetName(name string) {
+	a.Name = name
+	a.require(appFieldName)
+}
+
+// SetDeveloperOrganizationID sets the DeveloperOrganizationID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetDeveloperOrganizationID(developerOrganizationID string) {
+	a.DeveloperOrganizationID = developerOrganizationID
+	a.require(appFieldDeveloperOrganizationID)
+}
+
+// SetCreator sets the Creator field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetCreator(creator *DeveloperOrganization) {
+	a.Creator = creator
+	a.require(appFieldCreator)
+}
+
+// SetVisibility sets the Visibility field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetVisibility(visibility AppVisibility) {
+	a.Visibility = visibility
+	a.require(appFieldVisibility)
+}
+
+// SetLogoURL sets the LogoURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetLogoURL(logoURL *string) {
+	a.LogoURL = logoURL
+	a.require(appFieldLogoURL)
+}
+
+// SetIsAgentApp sets the IsAgentApp field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetIsAgentApp(isAgentApp *bool) {
+	a.IsAgentApp = isAgentApp
+	a.require(appFieldIsAgentApp)
+}
+
+// SetInstallationInstructions sets the InstallationInstructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetInstallationInstructions(installationInstructions *string) {
+	a.InstallationInstructions = installationInstructions
+	a.require(appFieldInstallationInstructions)
+}
+
+// SetInstructions sets the Instructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetInstructions(instructions *string) {
+	a.Instructions = instructions
+	a.require(appFieldInstructions)
+}
+
+// SetLinks sets the Links field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetLinks(links []*Link) {
+	a.Links = links
+	a.require(appFieldLinks)
+}
+
+// SetSettingsSchema sets the SettingsSchema field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetSettingsSchema(settingsSchema SettingsSchema) {
+	a.SettingsSchema = settingsSchema
+	a.require(appFieldSettingsSchema)
+}
+
+// SetPreviewURL sets the PreviewURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetPreviewURL(previewURL *string) {
+	a.PreviewURL = previewURL
+	a.require(appFieldPreviewURL)
+}
+
+// SetRequestedPermissions sets the RequestedPermissions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetRequestedPermissions(requestedPermissions []string) {
+	a.RequestedPermissions = requestedPermissions
+	a.require(appFieldRequestedPermissions)
+}
+
+// SetInstallCount sets the InstallCount field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *App) SetInstallCount(installCount int) {
+	a.InstallCount = installCount
+	a.require(appFieldInstallCount)
+}
+
+func (a *App) UnmarshalJSON(data []byte) error {
+	type unmarshaler App
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = App(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *App) MarshalJSON() ([]byte, error) {
+	type embed App
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *App) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
 type AppCapability string
 
 const (
@@ -362,6 +740,382 @@ func NewAppInstalledFromString(s string) (AppInstalled, error) {
 
 func (a AppInstalled) Ptr() *AppInstalled {
 	return &a
+}
+
+// An app your organization owns.
+var (
+	appResponseFieldDescription              = big.NewInt(1 << 0)
+	appResponseFieldShortDescription         = big.NewInt(1 << 1)
+	appResponseFieldCategories               = big.NewInt(1 << 2)
+	appResponseFieldCapabilities             = big.NewInt(1 << 3)
+	appResponseFieldID                       = big.NewInt(1 << 4)
+	appResponseFieldName                     = big.NewInt(1 << 5)
+	appResponseFieldDeveloperOrganizationID  = big.NewInt(1 << 6)
+	appResponseFieldCreator                  = big.NewInt(1 << 7)
+	appResponseFieldVisibility               = big.NewInt(1 << 8)
+	appResponseFieldLogoURL                  = big.NewInt(1 << 9)
+	appResponseFieldIsAgentApp               = big.NewInt(1 << 10)
+	appResponseFieldInstallationInstructions = big.NewInt(1 << 11)
+	appResponseFieldInstructions             = big.NewInt(1 << 12)
+	appResponseFieldLinks                    = big.NewInt(1 << 13)
+	appResponseFieldSettingsSchema           = big.NewInt(1 << 14)
+	appResponseFieldPreviewURL               = big.NewInt(1 << 15)
+	appResponseFieldRequestedPermissions     = big.NewInt(1 << 16)
+	appResponseFieldInstallCount             = big.NewInt(1 << 17)
+)
+
+type AppResponse struct {
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
+	// One-line summary shown on the app's card in the directory listing.
+	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
+	// Categories the app is filed under in the directory.
+	Categories []AppCategory `json:"categories" url:"categories"`
+	// The kinds of functionality the app provides, such as actions, triggers, or knowledge bases.
+	Capabilities []AppCapability `json:"capabilities" url:"capabilities"`
+	// Unique, immutable identifier for the app, used as `appId` everywhere in the API.
+	ID string `json:"id" url:"id"`
+	// Display name shown in the app directory.
+	Name string `json:"name" url:"name"`
+	// Id of the organization that authored the app, which is not the organization it is installed in.
+	DeveloperOrganizationID string `json:"developerOrganizationId" url:"developerOrganizationId"`
+	// Public profile of the authoring organization, for attribution in the directory.
+	Creator *DeveloperOrganization `json:"creator,omitempty" url:"creator,omitempty"`
+	// Who can discover the app. PUBLIC is listed for every organization; PRIVATE is limited to the
+	// authoring organization and any organization it has been shared with; IN_DEVELOPMENT is not
+	// yet listed.
+	Visibility AppVisibility `json:"visibility" url:"visibility"`
+	// URL of the app's logo. Presigned and short-lived when the logo is stored by Maven.
+	LogoURL *string `json:"logoUrl,omitempty" url:"logoUrl,omitempty"`
+	// Whether this app is an auto-provisioned agent app created for a specific agent.
+	IsAgentApp *bool `json:"isAgentApp,omitempty" url:"isAgentApp,omitempty"`
+	// Guidance shown while installing the app, for example how to obtain the credentials it asks for.
+	// May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${agentId}`.
+	InstallationInstructions *string `json:"installationInstructions,omitempty" url:"installationInstructions,omitempty"`
+	// Guidance shown once the app is installed. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders), settings included.
+	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
+	// Supporting links published by the author, such as documentation or a privacy policy. Their URLs
+	// may use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as `${appHost}`, but never settings: links are public.
+	Links []*Link `json:"links" url:"links"`
+	// The settings the app accepts. Drives the install form, and describes which values are files
+	// rather than plain values.
+	SettingsSchema SettingsSchema `json:"settingsSchema" url:"settingsSchema"`
+	// URL of a preview image or demo for the app's detail page. May use [placeholders](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/placeholders) such as
+	// `${appHost}` and `${settings.region}`.
+	PreviewURL *string `json:"previewUrl,omitempty" url:"previewUrl,omitempty"`
+	// The Maven API permissions the app gets: its Functions when they run, and an app with a hosted
+	// deployment when it calls the API.
+	RequestedPermissions []string `json:"requestedPermissions" url:"requestedPermissions"`
+	// The number of agents the app is installed on.
+	InstallCount int `json:"installCount" url:"installCount"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AppResponse) GetDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Description
+}
+
+func (a *AppResponse) GetShortDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.ShortDescription
+}
+
+func (a *AppResponse) GetCategories() []AppCategory {
+	if a == nil {
+		return nil
+	}
+	return a.Categories
+}
+
+func (a *AppResponse) GetCapabilities() []AppCapability {
+	if a == nil {
+		return nil
+	}
+	return a.Capabilities
+}
+
+func (a *AppResponse) GetID() string {
+	if a == nil {
+		return ""
+	}
+	return a.ID
+}
+
+func (a *AppResponse) GetName() string {
+	if a == nil {
+		return ""
+	}
+	return a.Name
+}
+
+func (a *AppResponse) GetDeveloperOrganizationID() string {
+	if a == nil {
+		return ""
+	}
+	return a.DeveloperOrganizationID
+}
+
+func (a *AppResponse) GetCreator() *DeveloperOrganization {
+	if a == nil {
+		return nil
+	}
+	return a.Creator
+}
+
+func (a *AppResponse) GetVisibility() AppVisibility {
+	if a == nil {
+		return ""
+	}
+	return a.Visibility
+}
+
+func (a *AppResponse) GetLogoURL() *string {
+	if a == nil {
+		return nil
+	}
+	return a.LogoURL
+}
+
+func (a *AppResponse) GetIsAgentApp() *bool {
+	if a == nil {
+		return nil
+	}
+	return a.IsAgentApp
+}
+
+func (a *AppResponse) GetInstallationInstructions() *string {
+	if a == nil {
+		return nil
+	}
+	return a.InstallationInstructions
+}
+
+func (a *AppResponse) GetInstructions() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Instructions
+}
+
+func (a *AppResponse) GetLinks() []*Link {
+	if a == nil {
+		return nil
+	}
+	return a.Links
+}
+
+func (a *AppResponse) GetSettingsSchema() SettingsSchema {
+	if a == nil {
+		return nil
+	}
+	return a.SettingsSchema
+}
+
+func (a *AppResponse) GetPreviewURL() *string {
+	if a == nil {
+		return nil
+	}
+	return a.PreviewURL
+}
+
+func (a *AppResponse) GetRequestedPermissions() []string {
+	if a == nil {
+		return nil
+	}
+	return a.RequestedPermissions
+}
+
+func (a *AppResponse) GetInstallCount() int {
+	if a == nil {
+		return 0
+	}
+	return a.InstallCount
+}
+
+func (a *AppResponse) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AppResponse) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetDescription(description *string) {
+	a.Description = description
+	a.require(appResponseFieldDescription)
+}
+
+// SetShortDescription sets the ShortDescription field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetShortDescription(shortDescription *string) {
+	a.ShortDescription = shortDescription
+	a.require(appResponseFieldShortDescription)
+}
+
+// SetCategories sets the Categories field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetCategories(categories []AppCategory) {
+	a.Categories = categories
+	a.require(appResponseFieldCategories)
+}
+
+// SetCapabilities sets the Capabilities field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetCapabilities(capabilities []AppCapability) {
+	a.Capabilities = capabilities
+	a.require(appResponseFieldCapabilities)
+}
+
+// SetID sets the ID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetID(id string) {
+	a.ID = id
+	a.require(appResponseFieldID)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetName(name string) {
+	a.Name = name
+	a.require(appResponseFieldName)
+}
+
+// SetDeveloperOrganizationID sets the DeveloperOrganizationID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetDeveloperOrganizationID(developerOrganizationID string) {
+	a.DeveloperOrganizationID = developerOrganizationID
+	a.require(appResponseFieldDeveloperOrganizationID)
+}
+
+// SetCreator sets the Creator field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetCreator(creator *DeveloperOrganization) {
+	a.Creator = creator
+	a.require(appResponseFieldCreator)
+}
+
+// SetVisibility sets the Visibility field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetVisibility(visibility AppVisibility) {
+	a.Visibility = visibility
+	a.require(appResponseFieldVisibility)
+}
+
+// SetLogoURL sets the LogoURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetLogoURL(logoURL *string) {
+	a.LogoURL = logoURL
+	a.require(appResponseFieldLogoURL)
+}
+
+// SetIsAgentApp sets the IsAgentApp field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetIsAgentApp(isAgentApp *bool) {
+	a.IsAgentApp = isAgentApp
+	a.require(appResponseFieldIsAgentApp)
+}
+
+// SetInstallationInstructions sets the InstallationInstructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetInstallationInstructions(installationInstructions *string) {
+	a.InstallationInstructions = installationInstructions
+	a.require(appResponseFieldInstallationInstructions)
+}
+
+// SetInstructions sets the Instructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetInstructions(instructions *string) {
+	a.Instructions = instructions
+	a.require(appResponseFieldInstructions)
+}
+
+// SetLinks sets the Links field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetLinks(links []*Link) {
+	a.Links = links
+	a.require(appResponseFieldLinks)
+}
+
+// SetSettingsSchema sets the SettingsSchema field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetSettingsSchema(settingsSchema SettingsSchema) {
+	a.SettingsSchema = settingsSchema
+	a.require(appResponseFieldSettingsSchema)
+}
+
+// SetPreviewURL sets the PreviewURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetPreviewURL(previewURL *string) {
+	a.PreviewURL = previewURL
+	a.require(appResponseFieldPreviewURL)
+}
+
+// SetRequestedPermissions sets the RequestedPermissions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetRequestedPermissions(requestedPermissions []string) {
+	a.RequestedPermissions = requestedPermissions
+	a.require(appResponseFieldRequestedPermissions)
+}
+
+// SetInstallCount sets the InstallCount field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppResponse) SetInstallCount(installCount int) {
+	a.InstallCount = installCount
+	a.require(appResponseFieldInstallCount)
+}
+
+func (a *AppResponse) UnmarshalJSON(data []byte) error {
+	type unmarshaler AppResponse
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AppResponse(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AppResponse) MarshalJSON() ([]byte, error) {
+	type embed AppResponse
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AppResponse) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
 }
 
 type AppVisibility string
@@ -1431,6 +2185,34 @@ func (c *CountByFilterResult) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", c)
+}
+
+type DeploymentType string
+
+const (
+	// GitHub + Vercel deployment. Code editor, deployments, and environment variables are all available.
+	DeploymentTypeVercelAndGithub DeploymentType = "VERCEL_AND_GITHUB"
+	// Vercel-only deployment (no GitHub). Code editor is hidden; deployments and environment variables are available.
+	DeploymentTypeVercelOnly DeploymentType = "VERCEL_ONLY"
+	// No deployment infrastructure. Only app credentials and capabilities are managed.
+	DeploymentTypeNone DeploymentType = "NONE"
+)
+
+func NewDeploymentTypeFromString(s string) (DeploymentType, error) {
+	switch s {
+	case "VERCEL_AND_GITHUB":
+		return DeploymentTypeVercelAndGithub, nil
+	case "VERCEL_ONLY":
+		return DeploymentTypeVercelOnly, nil
+	case "NONE":
+		return DeploymentTypeNone, nil
+	}
+	var t DeploymentType
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (d DeploymentType) Ptr() *DeploymentType {
+	return &d
 }
 
 // The public profile of an organization that authors apps, shown for attribution and support.

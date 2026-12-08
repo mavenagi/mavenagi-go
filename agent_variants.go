@@ -4506,3 +4506,348 @@ func (w *WorkingSetDiffResponse) String() string {
 	}
 	return fmt.Sprintf("%#v", w)
 }
+
+var (
+	workingSetEditsRequestFieldPage       = big.NewInt(1 << 0)
+	workingSetEditsRequestFieldSize       = big.NewInt(1 << 1)
+	workingSetEditsRequestFieldSortDesc   = big.NewInt(1 << 2)
+	workingSetEditsRequestFieldAppID      = big.NewInt(1 << 3)
+	workingSetEditsRequestFieldEntityType = big.NewInt(1 << 4)
+)
+
+type WorkingSetEditsRequest struct {
+	// Page number to return, defaults to 0
+	Page *int `json:"page,omitempty" url:"page,omitempty"`
+	// The size of the page to return, defaults to 20. Max 1000.
+	Size *int `json:"size,omitempty" url:"size,omitempty"`
+	// Whether to sort descending, defaults to true
+	SortDesc *bool `json:"sortDesc,omitempty" url:"sortDesc,omitempty"`
+	// The App ID of the agent variant to get. If not provided, the ID of the calling app will be used.
+	AppID *string `json:"appId,omitempty" url:"appId,omitempty"`
+	// List only the staged edits of this entity type, `INTELLIGENT_FIELD` or `CHARTER`; any other type is rejected with a 400. Paging and totals then count only that type, and `agentSettingEdits` is absent. If not provided, edits of every type are listed together.
+	EntityType *EntityType `json:"entityType,omitempty" url:"entityType,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (w *WorkingSetEditsRequest) GetPage() *int {
+	if w == nil {
+		return nil
+	}
+	return w.Page
+}
+
+func (w *WorkingSetEditsRequest) GetSize() *int {
+	if w == nil {
+		return nil
+	}
+	return w.Size
+}
+
+func (w *WorkingSetEditsRequest) GetSortDesc() *bool {
+	if w == nil {
+		return nil
+	}
+	return w.SortDesc
+}
+
+func (w *WorkingSetEditsRequest) GetAppID() *string {
+	if w == nil {
+		return nil
+	}
+	return w.AppID
+}
+
+func (w *WorkingSetEditsRequest) GetEntityType() *EntityType {
+	if w == nil {
+		return nil
+	}
+	return w.EntityType
+}
+
+func (w *WorkingSetEditsRequest) GetExtraProperties() map[string]interface{} {
+	return w.extraProperties
+}
+
+func (w *WorkingSetEditsRequest) require(field *big.Int) {
+	if w.explicitFields == nil {
+		w.explicitFields = big.NewInt(0)
+	}
+	w.explicitFields.Or(w.explicitFields, field)
+}
+
+// SetPage sets the Page field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsRequest) SetPage(page *int) {
+	w.Page = page
+	w.require(workingSetEditsRequestFieldPage)
+}
+
+// SetSize sets the Size field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsRequest) SetSize(size *int) {
+	w.Size = size
+	w.require(workingSetEditsRequestFieldSize)
+}
+
+// SetSortDesc sets the SortDesc field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsRequest) SetSortDesc(sortDesc *bool) {
+	w.SortDesc = sortDesc
+	w.require(workingSetEditsRequestFieldSortDesc)
+}
+
+// SetAppID sets the AppID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsRequest) SetAppID(appID *string) {
+	w.AppID = appID
+	w.require(workingSetEditsRequestFieldAppID)
+}
+
+// SetEntityType sets the EntityType field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsRequest) SetEntityType(entityType *EntityType) {
+	w.EntityType = entityType
+	w.require(workingSetEditsRequestFieldEntityType)
+}
+
+func (w *WorkingSetEditsRequest) UnmarshalJSON(data []byte) error {
+	type unmarshaler WorkingSetEditsRequest
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*w = WorkingSetEditsRequest(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *w)
+	if err != nil {
+		return err
+	}
+	w.extraProperties = extraProperties
+	w.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (w *WorkingSetEditsRequest) MarshalJSON() ([]byte, error) {
+	type embed WorkingSetEditsRequest
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*w),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, w.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (w *WorkingSetEditsRequest) String() string {
+	if len(w.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(w.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(w); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", w)
+}
+
+var (
+	workingSetEditsResponseFieldNumber             = big.NewInt(1 << 0)
+	workingSetEditsResponseFieldSize               = big.NewInt(1 << 1)
+	workingSetEditsResponseFieldTotalElements      = big.NewInt(1 << 2)
+	workingSetEditsResponseFieldTotalPages         = big.NewInt(1 << 3)
+	workingSetEditsResponseFieldVariantID          = big.NewInt(1 << 4)
+	workingSetEditsResponseFieldWorkingSetRevision = big.NewInt(1 << 5)
+	workingSetEditsResponseFieldData               = big.NewInt(1 << 6)
+	workingSetEditsResponseFieldAgentSettingEdits  = big.NewInt(1 << 7)
+)
+
+type WorkingSetEditsResponse struct {
+	// The page being returned, starts at 0
+	Number int `json:"number" url:"number"`
+	// The number of elements in this page
+	Size int `json:"size" url:"size"`
+	// The total number of elements in the collection
+	TotalElements int64 `json:"totalElements" url:"totalElements"`
+	// The total number of pages in the collection
+	TotalPages int `json:"totalPages" url:"totalPages"`
+	// The unique identifier of the agent variant.
+	VariantID *EntityID `json:"variantId" url:"variantId"`
+	// The variant's `workingSetRevision`, read before the edits. It covers the whole working set, not just this page or filter. Pass it as `expectedWorkingSetRevision` to discard or commit only if nothing was staged since.
+	WorkingSetRevision int64 `json:"workingSetRevision" url:"workingSetRevision"`
+	// A list of working set edits associated with the specified agent variant.
+	Data []*EntityEdit `json:"data" url:"data"`
+	// The versioned agent settings staged, not paged. Absent when `entityType` is given.
+	AgentSettingEdits *AgentSettingEdits `json:"agentSettingEdits,omitempty" url:"agentSettingEdits,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (w *WorkingSetEditsResponse) GetNumber() int {
+	if w == nil {
+		return 0
+	}
+	return w.Number
+}
+
+func (w *WorkingSetEditsResponse) GetSize() int {
+	if w == nil {
+		return 0
+	}
+	return w.Size
+}
+
+func (w *WorkingSetEditsResponse) GetTotalElements() int64 {
+	if w == nil {
+		return 0
+	}
+	return w.TotalElements
+}
+
+func (w *WorkingSetEditsResponse) GetTotalPages() int {
+	if w == nil {
+		return 0
+	}
+	return w.TotalPages
+}
+
+func (w *WorkingSetEditsResponse) GetVariantID() *EntityID {
+	if w == nil {
+		return nil
+	}
+	return w.VariantID
+}
+
+func (w *WorkingSetEditsResponse) GetWorkingSetRevision() int64 {
+	if w == nil {
+		return 0
+	}
+	return w.WorkingSetRevision
+}
+
+func (w *WorkingSetEditsResponse) GetData() []*EntityEdit {
+	if w == nil {
+		return nil
+	}
+	return w.Data
+}
+
+func (w *WorkingSetEditsResponse) GetAgentSettingEdits() *AgentSettingEdits {
+	if w == nil {
+		return nil
+	}
+	return w.AgentSettingEdits
+}
+
+func (w *WorkingSetEditsResponse) GetExtraProperties() map[string]interface{} {
+	return w.extraProperties
+}
+
+func (w *WorkingSetEditsResponse) require(field *big.Int) {
+	if w.explicitFields == nil {
+		w.explicitFields = big.NewInt(0)
+	}
+	w.explicitFields.Or(w.explicitFields, field)
+}
+
+// SetNumber sets the Number field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetNumber(number int) {
+	w.Number = number
+	w.require(workingSetEditsResponseFieldNumber)
+}
+
+// SetSize sets the Size field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetSize(size int) {
+	w.Size = size
+	w.require(workingSetEditsResponseFieldSize)
+}
+
+// SetTotalElements sets the TotalElements field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetTotalElements(totalElements int64) {
+	w.TotalElements = totalElements
+	w.require(workingSetEditsResponseFieldTotalElements)
+}
+
+// SetTotalPages sets the TotalPages field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetTotalPages(totalPages int) {
+	w.TotalPages = totalPages
+	w.require(workingSetEditsResponseFieldTotalPages)
+}
+
+// SetVariantID sets the VariantID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetVariantID(variantID *EntityID) {
+	w.VariantID = variantID
+	w.require(workingSetEditsResponseFieldVariantID)
+}
+
+// SetWorkingSetRevision sets the WorkingSetRevision field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetWorkingSetRevision(workingSetRevision int64) {
+	w.WorkingSetRevision = workingSetRevision
+	w.require(workingSetEditsResponseFieldWorkingSetRevision)
+}
+
+// SetData sets the Data field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetData(data []*EntityEdit) {
+	w.Data = data
+	w.require(workingSetEditsResponseFieldData)
+}
+
+// SetAgentSettingEdits sets the AgentSettingEdits field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (w *WorkingSetEditsResponse) SetAgentSettingEdits(agentSettingEdits *AgentSettingEdits) {
+	w.AgentSettingEdits = agentSettingEdits
+	w.require(workingSetEditsResponseFieldAgentSettingEdits)
+}
+
+func (w *WorkingSetEditsResponse) UnmarshalJSON(data []byte) error {
+	type unmarshaler WorkingSetEditsResponse
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*w = WorkingSetEditsResponse(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *w)
+	if err != nil {
+		return err
+	}
+	w.extraProperties = extraProperties
+	w.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (w *WorkingSetEditsResponse) MarshalJSON() ([]byte, error) {
+	type embed WorkingSetEditsResponse
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*w),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, w.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (w *WorkingSetEditsResponse) String() string {
+	if len(w.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(w.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(w); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", w)
+}

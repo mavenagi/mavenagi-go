@@ -128,8 +128,13 @@ func (c *Client) Delete(
 	return nil
 }
 
-// Updates an event trigger. `enabled`, `condition`, `schedule`, `wait` and `rateLimit` are
-// the editable fields.
+// Updates an event trigger. `type`, `enabled`, `condition`, `schedule`, `wait` and
+// `rateLimit` are the editable fields. To change its name or description, use the
+// capabilities PATCH.
+//
+// Only an `EVENT_CREATED` trigger can have a `condition`, `schedule`, `wait` or `rateLimit`.
+// To change `type` to anything else, set each of those that the trigger has to null in the
+// same request. Otherwise the request fails with a 400.
 //
 // While timing is not available for the agent, setting `schedule`, `wait` or `rateLimit`
 // answers 400. Clearing one with an explicit null still succeeds; a trigger whose

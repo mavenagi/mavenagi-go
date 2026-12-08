@@ -210,6 +210,7 @@ var (
 	organizationFieldUpdatedAt       = big.NewInt(1 << 4)
 	organizationFieldCreatedBy       = big.NewInt(1 << 5)
 	organizationFieldUpdatedBy       = big.NewInt(1 << 6)
+	organizationFieldStatus          = big.NewInt(1 << 7)
 )
 
 type Organization struct {
@@ -227,6 +228,8 @@ type Organization struct {
 	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 	// Who last changed the organization, as `updatedAt` dates it. Absent when no one was recorded.
 	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
+	// Whether the organization is archived (`INACTIVE`). Set through `patch`. Organizations start `ACTIVE`.
+	Status OrganizationStatus `json:"status" url:"status"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -282,6 +285,13 @@ func (o *Organization) GetUpdatedBy() *ChangeAuthor {
 		return nil
 	}
 	return o.UpdatedBy
+}
+
+func (o *Organization) GetStatus() OrganizationStatus {
+	if o == nil {
+		return ""
+	}
+	return o.Status
 }
 
 func (o *Organization) GetExtraProperties() map[string]interface{} {
@@ -344,6 +354,13 @@ func (o *Organization) SetUpdatedBy(updatedBy *ChangeAuthor) {
 	o.require(organizationFieldUpdatedBy)
 }
 
+// SetStatus sets the Status field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *Organization) SetStatus(status OrganizationStatus) {
+	o.Status = status
+	o.require(organizationFieldStatus)
+}
+
 func (o *Organization) UnmarshalJSON(data []byte) error {
 	type embed Organization
 	var unmarshaler = struct {
@@ -398,6 +415,7 @@ func (o *Organization) String() string {
 var (
 	organizationPatchRequestFieldName            = big.NewInt(1 << 0)
 	organizationPatchRequestFieldDefaultLanguage = big.NewInt(1 << 1)
+	organizationPatchRequestFieldStatus          = big.NewInt(1 << 2)
 )
 
 type OrganizationPatchRequest struct {
@@ -405,6 +423,8 @@ type OrganizationPatchRequest struct {
 	Name *string `json:"name,omitempty" url:"name,omitempty"`
 	// The default language for the organization in ISO 639-1 code format.
 	DefaultLanguage *string `json:"defaultLanguage,omitempty" url:"defaultLanguage,omitempty"`
+	// Archive the organization with `INACTIVE`, or bring an archived organization back with `ACTIVE`. Archiving fails with a conflict while any of the organization's agents is `ACTIVE`: archive the agents first. See `Organization.status`.
+	Status *OrganizationStatus `json:"status,omitempty" url:"status,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -425,6 +445,13 @@ func (o *OrganizationPatchRequest) GetDefaultLanguage() *string {
 		return nil
 	}
 	return o.DefaultLanguage
+}
+
+func (o *OrganizationPatchRequest) GetStatus() *OrganizationStatus {
+	if o == nil {
+		return nil
+	}
+	return o.Status
 }
 
 func (o *OrganizationPatchRequest) GetExtraProperties() map[string]interface{} {
@@ -450,6 +477,13 @@ func (o *OrganizationPatchRequest) SetName(name *string) {
 func (o *OrganizationPatchRequest) SetDefaultLanguage(defaultLanguage *string) {
 	o.DefaultLanguage = defaultLanguage
 	o.require(organizationPatchRequestFieldDefaultLanguage)
+}
+
+// SetStatus sets the Status field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationPatchRequest) SetStatus(status *OrganizationStatus) {
+	o.Status = status
+	o.require(organizationPatchRequestFieldStatus)
 }
 
 func (o *OrganizationPatchRequest) UnmarshalJSON(data []byte) error {
@@ -480,6 +514,290 @@ func (o *OrganizationPatchRequest) MarshalJSON() ([]byte, error) {
 }
 
 func (o *OrganizationPatchRequest) String() string {
+	if len(o.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(o.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(o); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", o)
+}
+
+// Where an organization is in its lifecycle. A deleted organization is never returned.
+type OrganizationStatus string
+
+const (
+	// The organization is in use.
+	OrganizationStatusActive OrganizationStatus = "ACTIVE"
+	// The organization is archived: marked as no longer in use. It and its agents still work as in an `ACTIVE` organization, and they can be read and edited. Archived organizations that stay unused may be deleted automatically in the future, with their agents.
+	OrganizationStatusInactive OrganizationStatus = "INACTIVE"
+)
+
+func NewOrganizationStatusFromString(s string) (OrganizationStatus, error) {
+	switch s {
+	case "ACTIVE":
+		return OrganizationStatusActive, nil
+	case "INACTIVE":
+		return OrganizationStatusInactive, nil
+	}
+	var t OrganizationStatus
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (o OrganizationStatus) Ptr() *OrganizationStatus {
+	return &o
+}
+
+var (
+	organizationsSearchRequestFieldPage     = big.NewInt(1 << 0)
+	organizationsSearchRequestFieldSize     = big.NewInt(1 << 1)
+	organizationsSearchRequestFieldSortDesc = big.NewInt(1 << 2)
+)
+
+type OrganizationsSearchRequest struct {
+	// Page number to return, defaults to 0
+	Page *int `json:"page,omitempty" url:"page,omitempty"`
+	// The size of the page to return, defaults to 20. Max 1000.
+	Size *int `json:"size,omitempty" url:"size,omitempty"`
+	// Whether to sort descending, defaults to true
+	SortDesc *bool `json:"sortDesc,omitempty" url:"sortDesc,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (o *OrganizationsSearchRequest) GetPage() *int {
+	if o == nil {
+		return nil
+	}
+	return o.Page
+}
+
+func (o *OrganizationsSearchRequest) GetSize() *int {
+	if o == nil {
+		return nil
+	}
+	return o.Size
+}
+
+func (o *OrganizationsSearchRequest) GetSortDesc() *bool {
+	if o == nil {
+		return nil
+	}
+	return o.SortDesc
+}
+
+func (o *OrganizationsSearchRequest) GetExtraProperties() map[string]interface{} {
+	return o.extraProperties
+}
+
+func (o *OrganizationsSearchRequest) require(field *big.Int) {
+	if o.explicitFields == nil {
+		o.explicitFields = big.NewInt(0)
+	}
+	o.explicitFields.Or(o.explicitFields, field)
+}
+
+// SetPage sets the Page field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchRequest) SetPage(page *int) {
+	o.Page = page
+	o.require(organizationsSearchRequestFieldPage)
+}
+
+// SetSize sets the Size field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchRequest) SetSize(size *int) {
+	o.Size = size
+	o.require(organizationsSearchRequestFieldSize)
+}
+
+// SetSortDesc sets the SortDesc field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchRequest) SetSortDesc(sortDesc *bool) {
+	o.SortDesc = sortDesc
+	o.require(organizationsSearchRequestFieldSortDesc)
+}
+
+func (o *OrganizationsSearchRequest) UnmarshalJSON(data []byte) error {
+	type unmarshaler OrganizationsSearchRequest
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*o = OrganizationsSearchRequest(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *o)
+	if err != nil {
+		return err
+	}
+	o.extraProperties = extraProperties
+	o.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (o *OrganizationsSearchRequest) MarshalJSON() ([]byte, error) {
+	type embed OrganizationsSearchRequest
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*o),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, o.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (o *OrganizationsSearchRequest) String() string {
+	if len(o.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(o.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(o); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", o)
+}
+
+var (
+	organizationsSearchResponseFieldNumber        = big.NewInt(1 << 0)
+	organizationsSearchResponseFieldSize          = big.NewInt(1 << 1)
+	organizationsSearchResponseFieldTotalElements = big.NewInt(1 << 2)
+	organizationsSearchResponseFieldTotalPages    = big.NewInt(1 << 3)
+	organizationsSearchResponseFieldOrganizations = big.NewInt(1 << 4)
+)
+
+type OrganizationsSearchResponse struct {
+	// The page being returned, starts at 0
+	Number int `json:"number" url:"number"`
+	// The number of elements in this page
+	Size int `json:"size" url:"size"`
+	// The total number of elements in the collection
+	TotalElements int64 `json:"totalElements" url:"totalElements"`
+	// The total number of pages in the collection
+	TotalPages    int             `json:"totalPages" url:"totalPages"`
+	Organizations []*Organization `json:"organizations" url:"organizations"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (o *OrganizationsSearchResponse) GetNumber() int {
+	if o == nil {
+		return 0
+	}
+	return o.Number
+}
+
+func (o *OrganizationsSearchResponse) GetSize() int {
+	if o == nil {
+		return 0
+	}
+	return o.Size
+}
+
+func (o *OrganizationsSearchResponse) GetTotalElements() int64 {
+	if o == nil {
+		return 0
+	}
+	return o.TotalElements
+}
+
+func (o *OrganizationsSearchResponse) GetTotalPages() int {
+	if o == nil {
+		return 0
+	}
+	return o.TotalPages
+}
+
+func (o *OrganizationsSearchResponse) GetOrganizations() []*Organization {
+	if o == nil {
+		return nil
+	}
+	return o.Organizations
+}
+
+func (o *OrganizationsSearchResponse) GetExtraProperties() map[string]interface{} {
+	return o.extraProperties
+}
+
+func (o *OrganizationsSearchResponse) require(field *big.Int) {
+	if o.explicitFields == nil {
+		o.explicitFields = big.NewInt(0)
+	}
+	o.explicitFields.Or(o.explicitFields, field)
+}
+
+// SetNumber sets the Number field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchResponse) SetNumber(number int) {
+	o.Number = number
+	o.require(organizationsSearchResponseFieldNumber)
+}
+
+// SetSize sets the Size field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchResponse) SetSize(size int) {
+	o.Size = size
+	o.require(organizationsSearchResponseFieldSize)
+}
+
+// SetTotalElements sets the TotalElements field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchResponse) SetTotalElements(totalElements int64) {
+	o.TotalElements = totalElements
+	o.require(organizationsSearchResponseFieldTotalElements)
+}
+
+// SetTotalPages sets the TotalPages field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchResponse) SetTotalPages(totalPages int) {
+	o.TotalPages = totalPages
+	o.require(organizationsSearchResponseFieldTotalPages)
+}
+
+// SetOrganizations sets the Organizations field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (o *OrganizationsSearchResponse) SetOrganizations(organizations []*Organization) {
+	o.Organizations = organizations
+	o.require(organizationsSearchResponseFieldOrganizations)
+}
+
+func (o *OrganizationsSearchResponse) UnmarshalJSON(data []byte) error {
+	type unmarshaler OrganizationsSearchResponse
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*o = OrganizationsSearchResponse(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *o)
+	if err != nil {
+		return err
+	}
+	o.extraProperties = extraProperties
+	o.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (o *OrganizationsSearchResponse) MarshalJSON() ([]byte, error) {
+	type embed OrganizationsSearchResponse
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*o),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, o.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (o *OrganizationsSearchResponse) String() string {
 	if len(o.rawJSON) > 0 {
 		if value, err := internal.StringifyJSON(o.rawJSON); err == nil {
 			return value

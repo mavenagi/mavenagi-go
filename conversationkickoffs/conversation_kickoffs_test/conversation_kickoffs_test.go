@@ -88,3 +88,24 @@ func TestConversationKickoffsCreateOrUpdateWithWireMock(
 	require.NoError(t, invocationErr, "Client method call should succeed")
 	VerifyRequestCount(t, "PUT", "/v1/conversation-kickoffs", nil, 1)
 }
+
+func TestConversationKickoffsPatchWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.PatchConversationKickoffRequest{}
+	_, invocationErr := client.ConversationKickoffs.Patch(
+		context.TODO(),
+		"kickoffReferenceId",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "PATCH", "/v1/conversation-kickoffs/kickoffReferenceId", nil, 1)
+}
