@@ -331,7 +331,10 @@ type IntelligentFieldBase struct {
 	Definition string `json:"definition" url:"definition"`
 	// The finite set of values this field may take. Omit to let the LLM produce any value of
 	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
-	// as at least one remains.
+	// as at least one remains. Option values must be unique. When this request updates an existing
+	// field, an option it keeps must keep its `label`; changing it is rejected. With `variantId`,
+	// the existing field is the one that variant has published; an option staged since then may
+	// still change its label. A field recreated after deletion may use any labels.
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
@@ -491,7 +494,10 @@ type IntelligentFieldCore struct {
 	Definition string `json:"definition" url:"definition"`
 	// The finite set of values this field may take. Omit to let the LLM produce any value of
 	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
-	// as at least one remains.
+	// as at least one remains. Option values must be unique. When this request updates an existing
+	// field, an option it keeps must keep its `label`; changing it is rejected. With `variantId`,
+	// the existing field is the one that variant has published; an option staged since then may
+	// still change its label. A field recreated after deletion may use any labels.
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
@@ -629,7 +635,10 @@ type IntelligentFieldDetailResponse struct {
 	Definition string `json:"definition" url:"definition"`
 	// The finite set of values this field may take. Omit to let the LLM produce any value of
 	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
-	// as at least one remains.
+	// as at least one remains. Option values must be unique. When this request updates an existing
+	// field, an option it keeps must keep its `label`; changing it is rejected. With `variantId`,
+	// the existing field is the one that variant has published; an option staged since then may
+	// still change its label. A field recreated after deletion may use any labels.
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
@@ -1107,7 +1116,10 @@ type IntelligentFieldPayload struct {
 	Definition string `json:"definition" url:"definition"`
 	// The finite set of values this field may take. Omit to let the LLM produce any value of
 	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
-	// as at least one remains.
+	// as at least one remains. Option values must be unique. When this request updates an existing
+	// field, an option it keeps must keep its `label`; changing it is rejected. With `variantId`,
+	// the existing field is the one that variant has published; an option staged since then may
+	// still change its label. A field recreated after deletion may use any labels.
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
@@ -1287,7 +1299,10 @@ type IntelligentFieldRequest struct {
 	Definition string `json:"definition" url:"definition"`
 	// The finite set of values this field may take. Omit to let the LLM produce any value of
 	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
-	// as at least one remains.
+	// as at least one remains. Option values must be unique. When this request updates an existing
+	// field, an option it keeps must keep its `label`; changing it is rejected. With `variantId`,
+	// the existing field is the one that variant has published; an option staged since then may
+	// still change its label. A field recreated after deletion may use any labels.
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`
@@ -1507,7 +1522,10 @@ type IntelligentFieldResponse struct {
 	Definition string `json:"definition" url:"definition"`
 	// The finite set of values this field may take. Omit to let the LLM produce any value of
 	// the `validationType`. Options may be added or removed later with the patch endpoint, as long
-	// as at least one remains.
+	// as at least one remains. Option values must be unique. When this request updates an existing
+	// field, an option it keeps must keep its `label`; changing it is rejected. With `variantId`,
+	// the existing field is the one that variant has published; an option staged since then may
+	// still change its label. A field recreated after deletion may use any labels.
 	//
 	// Shown in Agent Designer as "Select Options".
 	EnumOptions []*EnumOption `json:"enumOptions,omitempty" url:"enumOptions,omitempty"`

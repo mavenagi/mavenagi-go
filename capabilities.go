@@ -230,8 +230,9 @@ var (
 	capabilitiesSearchRequestFieldName                    = big.NewInt(1 << 3)
 	capabilitiesSearchRequestFieldDescription             = big.NewInt(1 << 4)
 	capabilitiesSearchRequestFieldUserInteractionRequired = big.NewInt(1 << 5)
-	capabilitiesSearchRequestFieldSortID                  = big.NewInt(1 << 6)
-	capabilitiesSearchRequestFieldVariantID               = big.NewInt(1 << 7)
+	capabilitiesSearchRequestFieldFunctionIDs             = big.NewInt(1 << 6)
+	capabilitiesSearchRequestFieldSortID                  = big.NewInt(1 << 7)
+	capabilitiesSearchRequestFieldVariantID               = big.NewInt(1 << 8)
 )
 
 type CapabilitiesSearchRequest struct {
@@ -255,6 +256,11 @@ type CapabilitiesSearchRequest struct {
 	// Only return capabilities that do or do not require user interaction. Only Actions
 	// can require it, so filtering on true returns Actions alone.
 	UserInteractionRequired *bool `json:"userInteractionRequired,omitempty" url:"-"`
+	// Only return capabilities bound to one of these Functions, at any version. Each ID
+	// has `type` `FUNCTION` and names the Function by its `appId` and `referenceId`, as
+	// a capability's `functionBinding.functionId` does. Only Actions, Triggers and
+	// Conversation Kickoffs can be bound to a Function. At most 50.
+	FunctionIDs []*EntityIDWithoutAgent `json:"functionIds,omitempty" url:"-"`
 	// The field to sort by. Defaults to when the capability was created.
 	SortID *CapabilitySortField `json:"sortId,omitempty" url:"-"`
 	// The agent variant to read intelligent field versions through. Required on an agent
@@ -317,6 +323,13 @@ func (c *CapabilitiesSearchRequest) SetDescription(description *string) {
 func (c *CapabilitiesSearchRequest) SetUserInteractionRequired(userInteractionRequired *bool) {
 	c.UserInteractionRequired = userInteractionRequired
 	c.require(capabilitiesSearchRequestFieldUserInteractionRequired)
+}
+
+// SetFunctionIDs sets the FunctionIDs field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilitiesSearchRequest) SetFunctionIDs(functionIDs []*EntityIDWithoutAgent) {
+	c.FunctionIDs = functionIDs
+	c.require(capabilitiesSearchRequestFieldFunctionIDs)
 }
 
 // SetSortID sets the SortID field and marks it as non-optional;

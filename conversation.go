@@ -58,7 +58,7 @@ type ConversationGetRequest struct {
 	AppID *string `json:"-" url:"appId,omitempty"`
 	// The language to translate the conversation analysis into
 	TranslationLanguage *string `json:"-" url:"translationLanguage,omitempty"`
-	// Whether to return `logic` on each bot message. Defaults to `true`. Pass `false` to leave it out, which makes the response much smaller. Its `knowledge` item lists the documents the agent reviewed and used, including ones without a URL that `metadata.sources` leaves out.
+	// Whether to return `logic` on each message. Defaults to `true`. Pass `false` to leave it out, which makes the response much smaller. On a bot message, its `knowledge` item lists the documents the agent reviewed and used, including ones without a URL that `metadata.sources` leaves out.
 	IncludeLogic *bool `json:"-" url:"includeLogic,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1728,8 +1728,8 @@ func (a *AskStreamTextEvent) String() string {
 //
 // Resolution-based pricing bills ELIGIBLE_AND_BILLABLE conversations. Volume-based pricing, used
 // for Voice and Proactive, bills ELIGIBLE_AND_BILLABLE and ELIGIBLE_AND_NOT_BILLABLE conversations.
-// Resolution rate is ELIGIBLE_AND_BILLABLE divided by both eligible values. Simulator and test
-// suite conversations are never billed. See [Resolution status and billing](https://docs.mavenagi.com/agent-designer/pages/resolution-status).
+// Resolution rate is ELIGIBLE_AND_BILLABLE divided by both eligible values. Simulator and scenario
+// run conversations are never billed. See [Resolution status and billing](https://docs.mavenagi.com/agent-designer/pages/resolution-status).
 type BillableFilterField string
 
 const (
@@ -1848,7 +1848,19 @@ const (
 	ConversationFieldResolutionStatus       ConversationField = "ResolutionStatus"
 	ConversationFieldResolvedByMaven        ConversationField = "ResolvedByMaven"
 	ConversationFieldQuality                ConversationField = "Quality"
-	// Shown in Agent Designer as "Active users" when counted distinctly.
+	// The users who sent messages in the conversation. Shown in Agent Designer as "Active users"
+	// when counted distinctly.
+	//
+	// A distinct count counts each user once, whether or not they have an email or phone
+	// number, so anonymous users are counted too. It counts every user who sent a message or
+	// gave feedback, including human agents who send messages through the API. Grouping and
+	// filtering by `Users` match the users' emails and phone numbers instead, so a user with
+	// neither has no group.
+	//
+	// Users are counted per agent, so a count across agents counts a person once for each
+	// agent they chatted with. A person who chats anonymously and later with an email or phone
+	// number counts as two users unless their profiles are merged. A conversation from an older
+	// chat surface that does not record its users is not counted.
 	ConversationFieldUsers           ConversationField = "Users"
 	ConversationFieldResponseLength  ConversationField = "ResponseLength"
 	ConversationFieldThumbsUpCount   ConversationField = "ThumbsUpCount"
@@ -4703,10 +4715,11 @@ func (d *DeliverMessageResponse) String() string {
 }
 
 var (
-	deliverUserMessageRequestFieldMessage = big.NewInt(1 << 0)
-	deliverUserMessageRequestFieldContent = big.NewInt(1 << 1)
-	deliverUserMessageRequestFieldUserID  = big.NewInt(1 << 2)
-	deliverUserMessageRequestFieldAppIDs  = big.NewInt(1 << 3)
+	deliverUserMessageRequestFieldMessage          = big.NewInt(1 << 0)
+	deliverUserMessageRequestFieldContent          = big.NewInt(1 << 1)
+	deliverUserMessageRequestFieldUserID           = big.NewInt(1 << 2)
+	deliverUserMessageRequestFieldAppIDs           = big.NewInt(1 << 3)
+	deliverUserMessageRequestFieldOpenConversation = big.NewInt(1 << 4)
 )
 
 type DeliverUserMessageRequest struct {
@@ -4736,6 +4749,22 @@ type DeliverUserMessageRequest struct {
 	// Only 20 of a user's open `ASYNC` conversations are considered. If a user has more, an arbitrary 20
 	// are, so the most recent one may be missed. Close conversations that no longer take messages.
 	AppIDs []string `json:"appIds,omitempty" url:"appIds,omitempty"`
+	// When no conversation qualifies, ask the apps in `appIds` to open a new conversation with the user, and
+	// deliver to the first one opened. Requires `appIds`, with at most 5 apps. Defaults to `false`, which
+	// delivers nothing and returns `FAILED` when no conversation qualifies.
+	//
+	// Apps are asked in the order given, through their `handleMessage` hook. Each app decides whether it
+	// can reach the user, for example whether it has the user's email address. An app that opens none, or
+	// opens one that is closed, lacks the `ASYNC` capability or, for an `ask`, has `llmEnabled` set to
+	// false, is skipped, and the next app is asked. When no app opens one, `status` is `FAILED`. An app that
+	// gives no answer, for example one that times out, asks no further app: `status` is `FAILED`, and the app
+	// may still have opened a conversation.
+	//
+	// Each app is sent the message's `conversationMessageId`, so that it opens at most one conversation for
+	// a message. To retry a delivery, send the same `conversationMessageId`: the app returns the
+	// conversation it already opened. A later delivery to the user finds that conversation, as long as the
+	// app lists the user in the conversation's `users` audience.
+	OpenConversation *bool `json:"openConversation,omitempty" url:"openConversation,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -4770,6 +4799,13 @@ func (d *DeliverUserMessageRequest) GetAppIDs() []string {
 		return nil
 	}
 	return d.AppIDs
+}
+
+func (d *DeliverUserMessageRequest) GetOpenConversation() *bool {
+	if d == nil {
+		return nil
+	}
+	return d.OpenConversation
 }
 
 func (d *DeliverUserMessageRequest) GetExtraProperties() map[string]interface{} {
@@ -4809,6 +4845,13 @@ func (d *DeliverUserMessageRequest) SetUserID(userID *EntityIDWithoutAgent) {
 func (d *DeliverUserMessageRequest) SetAppIDs(appIDs []string) {
 	d.AppIDs = appIDs
 	d.require(deliverUserMessageRequestFieldAppIDs)
+}
+
+// SetOpenConversation sets the OpenConversation field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DeliverUserMessageRequest) SetOpenConversation(openConversation *bool) {
+	d.OpenConversation = openConversation
+	d.require(deliverUserMessageRequestFieldOpenConversation)
 }
 
 func (d *DeliverUserMessageRequest) UnmarshalJSON(data []byte) error {
@@ -5486,7 +5529,7 @@ var (
 )
 
 type UpdateMetadataRequest struct {
-	// The App ID of the conversation to modify metadata for. If not provided the ID of the calling app will be used.
+	// The App ID of the conversation to modify metadata for. If not provided the ID of the calling app will be used. It only finds the conversation; the values are always saved under the calling app.
 	AppID *string `json:"appId,omitempty" url:"appId,omitempty"`
 	// Set of 16 key-value pairs that can be attached to an object. This can be useful for storing
 	// additional information about the object in a structured format, and querying for objects

@@ -183,3 +183,46 @@ func TestAppsDeleteWithWireMock(
 	require.NoError(t, invocationErr, "Client method call should succeed")
 	VerifyRequestCount(t, "DELETE", "/v1/apps/appId", nil, 1)
 }
+
+func TestAppsGetLogoUploadURLWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.AppLogoUploadURLRequest{
+		ContentType:   "image/png",
+		ContentLength: 20480,
+	}
+	_, invocationErr := client.Apps.GetLogoUploadURL(
+		context.TODO(),
+		"order-lookup",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/apps/order-lookup/logo/upload-url", nil, 1)
+}
+
+func TestAppsDeleteLogoWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	invocationErr := client.Apps.DeleteLogo(
+		context.TODO(),
+		"appId",
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "DELETE", "/v1/apps/appId/logo", nil, 1)
+}

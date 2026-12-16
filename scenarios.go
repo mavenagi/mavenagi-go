@@ -167,14 +167,16 @@ func (s *ScenarioSuiteGetRequest) SetAppID(appID *string) {
 }
 
 var (
-	scenarioPatchRequestFieldAppID           = big.NewInt(1 << 0)
-	scenarioPatchRequestFieldName            = big.NewInt(1 << 1)
-	scenarioPatchRequestFieldDescription     = big.NewInt(1 << 2)
-	scenarioPatchRequestFieldBehavior        = big.NewInt(1 << 3)
-	scenarioPatchRequestFieldExpectedOutcome = big.NewInt(1 << 4)
-	scenarioPatchRequestFieldData            = big.NewInt(1 << 5)
-	scenarioPatchRequestFieldSuiteIDs        = big.NewInt(1 << 6)
-	scenarioPatchRequestFieldStatus          = big.NewInt(1 << 7)
+	scenarioPatchRequestFieldAppID             = big.NewInt(1 << 0)
+	scenarioPatchRequestFieldName              = big.NewInt(1 << 1)
+	scenarioPatchRequestFieldDescription       = big.NewInt(1 << 2)
+	scenarioPatchRequestFieldBehavior          = big.NewInt(1 << 3)
+	scenarioPatchRequestFieldExpectedOutcome   = big.NewInt(1 << 4)
+	scenarioPatchRequestFieldData              = big.NewInt(1 << 5)
+	scenarioPatchRequestFieldConversationSetup = big.NewInt(1 << 6)
+	scenarioPatchRequestFieldUserSetup         = big.NewInt(1 << 7)
+	scenarioPatchRequestFieldSuiteIDs          = big.NewInt(1 << 8)
+	scenarioPatchRequestFieldStatus            = big.NewInt(1 << 9)
 )
 
 type ScenarioPatchRequest struct {
@@ -187,11 +189,31 @@ type ScenarioPatchRequest struct {
 	// How the user behaves in the scenario's conversation, at most 65,536 characters.
 	// Set to null to clear it. On a scenario owned by `agent-designer` whose `data` has
 	// `questions`, it is copied from them, and setting it returns 400.
+	//
+	// The app that runs the suite decides how it uses `behavior`. In a suite with
+	// `appId` `magi`, a simulated user reads it and writes each user message. The
+	// simulated user sees only `behavior` and the conversation, not `expectedOutcome`
+	// or the actions the agent ran. It sends at most 10 messages, and it stops when
+	// its goal is met or the agent can't help further. It fills in and submits forms
+	// the agent shows, unless `behavior` says not to, but it can't sign in. Write who
+	// the user is, what they want, and how they react, such as "Ask for a $500 refund
+	// on order 1234, and push back once if refused."
 	Behavior *string `json:"behavior,omitempty" url:"-"`
 	// What the conversation should achieve, which the scenario's result is judged
 	// against, at most 65,536 characters. Set to null to clear it. On a scenario owned
 	// by `agent-designer` whose `data` has `questions`, it is copied from them, and
 	// setting it returns 400.
+	//
+	// The app that runs the suite decides how it judges the result. In a suite with
+	// `appId` `magi`, a model reads `behavior`, `expectedOutcome` and the conversation,
+	// with each action the agent ran, its parameters, and its result or error. It
+	// gives one pass or fail with a short reason. Wording and tone don't count;
+	// missing, wrong or contradicting facts and actions do. It can check that an
+	// action ran or didn't run, and what the action returned. It can't see which
+	// charters matched, intelligent field values, conversation metadata, or the
+	// connected system itself, so write what the agent must say, ask, confirm or
+	// refuse, and which actions must or must not run. Without `expectedOutcome`, the
+	// result passes when the agent handled the user well.
 	ExpectedOutcome *string `json:"expectedOutcome,omitempty" url:"-"`
 	// The owning app's setup for the scenario, at most 64 KB as JSON. Replaces the
 	// stored data outright; this is not a merge. `data` is defined by the owning app.
@@ -202,6 +224,22 @@ type ScenarioPatchRequest struct {
 	// Every app that can read the agent can read `data`, so don't store credentials,
 	// tokens or other secrets in it.
 	Data map[string]interface{} `json:"data,omitempty" url:"-"`
+	// The conversation setup this scenario runs with in place of its suite's, at most
+	// 64 KB as JSON with at most 16 metadata keys. When set, it replaces the suite's
+	// `conversationSetup` whole for this scenario; it is not merged with it. Replaces
+	// the stored value outright. Set to null or `{}` to clear it, and the scenario runs
+	// with its suite's again.
+	//
+	// Because it replaces the suite's setup whole, the suite's `actionMocks` and
+	// `defaultActionBehavior` don't apply. Without them here, each action the agent
+	// runs calls its app, which may change real systems, such as issuing a refund.
+	// Repeat the mocks this scenario needs.
+	ConversationSetup *ScenarioConversationSetup `json:"conversationSetup,omitempty" url:"-"`
+	// The user setup this scenario runs with in place of its suite's, at most one user
+	// per app and at most 64 KB as JSON. When set, it replaces the suite's `userSetup`
+	// whole for this scenario; it is not merged with it. Replaces the stored value
+	// outright. Set to null to clear it, and the scenario runs with its suite's again.
+	UserSetup []*ScenarioAppUserSetup `json:"userSetup,omitempty" url:"-"`
 	// The suites this scenario is in, replacing its current ones. Each must already
 	// exist on the agent and not be deleted. At most 50.
 	SuiteIDs []*EntityIDWithoutAgent `json:"suiteIds,omitempty" url:"-"`
@@ -262,6 +300,20 @@ func (s *ScenarioPatchRequest) SetExpectedOutcome(expectedOutcome *string) {
 func (s *ScenarioPatchRequest) SetData(data map[string]interface{}) {
 	s.Data = data
 	s.require(scenarioPatchRequestFieldData)
+}
+
+// SetConversationSetup sets the ConversationSetup field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *ScenarioPatchRequest) SetConversationSetup(conversationSetup *ScenarioConversationSetup) {
+	s.ConversationSetup = conversationSetup
+	s.require(scenarioPatchRequestFieldConversationSetup)
+}
+
+// SetUserSetup sets the UserSetup field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *ScenarioPatchRequest) SetUserSetup(userSetup []*ScenarioAppUserSetup) {
+	s.UserSetup = userSetup
+	s.require(scenarioPatchRequestFieldUserSetup)
 }
 
 // SetSuiteIDs sets the SuiteIDs field and marks it as non-optional;
@@ -357,10 +409,16 @@ type ScenarioSuitePatchRequest struct {
 	// How each conversation the suite's scenarios run in is set up, at most 64 KB as
 	// JSON with at most 16 metadata keys. Replaces the stored setup outright; this is
 	// not a merge. Set to null to clear it.
+	//
+	// Without `actionMocks` or `defaultActionBehavior`, each action the agent runs
+	// calls its app, which may change real systems, such as issuing a refund. To stop
+	// that, give each action that writes an `actionMocks` entry with a
+	// `fixedResponse`, or set `defaultActionBehavior` to a `fixedResponse`.
 	ConversationSetup *ScenarioConversationSetup `json:"conversationSetup,omitempty" url:"-"`
 	// The app users each conversation's user starts with, at most one per app and at
 	// most 64 KB as JSON. Replaces the stored list outright; this is not a merge. Set
-	// to null to clear it.
+	// to null to clear it. A scenario that sets its own `userSetup` runs with that
+	// instead.
 	UserSetup []*ScenarioAppUserSetup `json:"userSetup,omitempty" url:"-"`
 	// The owning app's settings for the suite, at most 64 KB as JSON. Replaces the
 	// stored data outright; this is not a merge. `data` is defined by the owning app,
@@ -433,16 +491,20 @@ func (s *ScenarioSuitePatchRequest) SetStatus(status *ScenarioStatus) {
 
 // A test of an agent, owned by an app.
 var (
-	scenarioFieldScenarioID      = big.NewInt(1 << 0)
-	scenarioFieldName            = big.NewInt(1 << 1)
-	scenarioFieldDescription     = big.NewInt(1 << 2)
-	scenarioFieldBehavior        = big.NewInt(1 << 3)
-	scenarioFieldExpectedOutcome = big.NewInt(1 << 4)
-	scenarioFieldStatus          = big.NewInt(1 << 5)
-	scenarioFieldData            = big.NewInt(1 << 6)
-	scenarioFieldSuiteIDs        = big.NewInt(1 << 7)
-	scenarioFieldCreatedAt       = big.NewInt(1 << 8)
-	scenarioFieldUpdatedAt       = big.NewInt(1 << 9)
+	scenarioFieldScenarioID        = big.NewInt(1 << 0)
+	scenarioFieldName              = big.NewInt(1 << 1)
+	scenarioFieldDescription       = big.NewInt(1 << 2)
+	scenarioFieldBehavior          = big.NewInt(1 << 3)
+	scenarioFieldExpectedOutcome   = big.NewInt(1 << 4)
+	scenarioFieldConversationSetup = big.NewInt(1 << 5)
+	scenarioFieldUserSetup         = big.NewInt(1 << 6)
+	scenarioFieldStatus            = big.NewInt(1 << 7)
+	scenarioFieldData              = big.NewInt(1 << 8)
+	scenarioFieldSuiteIDs          = big.NewInt(1 << 9)
+	scenarioFieldCreatedAt         = big.NewInt(1 << 10)
+	scenarioFieldUpdatedAt         = big.NewInt(1 << 11)
+	scenarioFieldCreatedBy         = big.NewInt(1 << 12)
+	scenarioFieldUpdatedBy         = big.NewInt(1 << 13)
 )
 
 type Scenario struct {
@@ -452,11 +514,18 @@ type Scenario struct {
 	Name string `json:"name" url:"name"`
 	// What the scenario tests.
 	Description *string `json:"description,omitempty" url:"description,omitempty"`
-	// How the user behaves in the scenario's conversation. Absent when not set.
+	// How the user behaves in the scenario's conversation. Absent when not set. See
+	// `behavior` on patch for how Maven's runner uses it.
 	Behavior *string `json:"behavior,omitempty" url:"behavior,omitempty"`
 	// What the conversation should achieve, which the scenario's result is judged against.
-	// Absent when not set.
+	// Absent when not set. See `expectedOutcome` on patch for what Maven's runner can judge.
 	ExpectedOutcome *string `json:"expectedOutcome,omitempty" url:"expectedOutcome,omitempty"`
+	// The conversation setup this scenario runs with in place of its suite's. Absent when not
+	// set, and the scenario runs with its suite's.
+	ConversationSetup *ScenarioConversationSetup `json:"conversationSetup,omitempty" url:"conversationSetup,omitempty"`
+	// The user setup this scenario runs with in place of its suite's. Absent when not set, and
+	// the scenario runs with its suite's.
+	UserSetup []*ScenarioAppUserSetup `json:"userSetup,omitempty" url:"userSetup,omitempty"`
 	// The scenario's status.
 	Status ScenarioStatus `json:"status" url:"status"`
 	// The owning app's setup for the scenario.
@@ -467,6 +536,10 @@ type Scenario struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// When the scenario was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who created the scenario. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the scenario, as `updatedAt` dates it. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -510,6 +583,20 @@ func (s *Scenario) GetExpectedOutcome() *string {
 	return s.ExpectedOutcome
 }
 
+func (s *Scenario) GetConversationSetup() *ScenarioConversationSetup {
+	if s == nil {
+		return nil
+	}
+	return s.ConversationSetup
+}
+
+func (s *Scenario) GetUserSetup() []*ScenarioAppUserSetup {
+	if s == nil {
+		return nil
+	}
+	return s.UserSetup
+}
+
 func (s *Scenario) GetStatus() ScenarioStatus {
 	if s == nil {
 		return ""
@@ -543,6 +630,20 @@ func (s *Scenario) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return s.UpdatedAt
+}
+
+func (s *Scenario) GetCreatedBy() *ChangeAuthor {
+	if s == nil {
+		return nil
+	}
+	return s.CreatedBy
+}
+
+func (s *Scenario) GetUpdatedBy() *ChangeAuthor {
+	if s == nil {
+		return nil
+	}
+	return s.UpdatedBy
 }
 
 func (s *Scenario) GetExtraProperties() map[string]interface{} {
@@ -591,6 +692,20 @@ func (s *Scenario) SetExpectedOutcome(expectedOutcome *string) {
 	s.require(scenarioFieldExpectedOutcome)
 }
 
+// SetConversationSetup sets the ConversationSetup field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *Scenario) SetConversationSetup(conversationSetup *ScenarioConversationSetup) {
+	s.ConversationSetup = conversationSetup
+	s.require(scenarioFieldConversationSetup)
+}
+
+// SetUserSetup sets the UserSetup field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *Scenario) SetUserSetup(userSetup []*ScenarioAppUserSetup) {
+	s.UserSetup = userSetup
+	s.require(scenarioFieldUserSetup)
+}
+
 // SetStatus sets the Status field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (s *Scenario) SetStatus(status ScenarioStatus) {
@@ -624,6 +739,20 @@ func (s *Scenario) SetCreatedAt(createdAt time.Time) {
 func (s *Scenario) SetUpdatedAt(updatedAt time.Time) {
 	s.UpdatedAt = updatedAt
 	s.require(scenarioFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *Scenario) SetCreatedBy(createdBy *ChangeAuthor) {
+	s.CreatedBy = createdBy
+	s.require(scenarioFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *Scenario) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	s.UpdatedBy = updatedBy
+	s.require(scenarioFieldUpdatedBy)
 }
 
 func (s *Scenario) UnmarshalJSON(data []byte) error {
@@ -822,7 +951,6 @@ var (
 	scenarioConversationSetupFieldEvaluateWithCharters  = big.NewInt(1 << 3)
 	scenarioConversationSetupFieldActionMocks           = big.NewInt(1 << 4)
 	scenarioConversationSetupFieldDefaultActionBehavior = big.NewInt(1 << 5)
-	scenarioConversationSetupFieldConversationMode      = big.NewInt(1 << 6)
 )
 
 type ScenarioConversationSetup struct {
@@ -855,8 +983,6 @@ type ScenarioConversationSetup struct {
 	// simulation from calling any action's app that `actionMocks` doesn't name with `callApp`;
 	// its templates are rendered over the parameters of whichever action was called.
 	DefaultActionBehavior *SimulationActionBehavior `json:"defaultActionBehavior,omitempty" url:"defaultActionBehavior,omitempty"`
-	// Whether the suite's scenarios run as voice or text conversations. `TEXT` when not set.
-	ConversationMode *ConversationMode `json:"conversationMode,omitempty" url:"conversationMode,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -905,13 +1031,6 @@ func (s *ScenarioConversationSetup) GetDefaultActionBehavior() *SimulationAction
 		return nil
 	}
 	return s.DefaultActionBehavior
-}
-
-func (s *ScenarioConversationSetup) GetConversationMode() *ConversationMode {
-	if s == nil {
-		return nil
-	}
-	return s.ConversationMode
 }
 
 func (s *ScenarioConversationSetup) GetExtraProperties() map[string]interface{} {
@@ -965,13 +1084,6 @@ func (s *ScenarioConversationSetup) SetActionMocks(actionMocks []*SimulationActi
 func (s *ScenarioConversationSetup) SetDefaultActionBehavior(defaultActionBehavior *SimulationActionBehavior) {
 	s.DefaultActionBehavior = defaultActionBehavior
 	s.require(scenarioConversationSetupFieldDefaultActionBehavior)
-}
-
-// SetConversationMode sets the ConversationMode field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (s *ScenarioConversationSetup) SetConversationMode(conversationMode *ConversationMode) {
-	s.ConversationMode = conversationMode
-	s.require(scenarioConversationSetupFieldConversationMode)
 }
 
 func (s *ScenarioConversationSetup) UnmarshalJSON(data []byte) error {
@@ -1133,7 +1245,7 @@ type ScenarioResult struct {
 	// The scenario this result is for. The scenario may have been deleted since.
 	ScenarioID *EntityID `json:"scenarioId" url:"scenarioId"`
 	// The suite the scenario ran in, which set up its conversation and whose app ran it.
-	// Present only for a run started with `targets`. The suite may have been deleted since.
+	// Missing on some older results. The suite may have been deleted since.
 	SuiteID *EntityID `json:"suiteId,omitempty" url:"suiteId,omitempty"`
 	// The agent variant the scenario runs on. Absent when the agent's traffic rules choose.
 	VariantID *EntityID `json:"variantId,omitempty" url:"variantId,omitempty"`
@@ -1142,8 +1254,8 @@ type ScenarioResult struct {
 	// when asking, and the users API reads it.
 	//
 	// Every result gets its own `SIMULATION` agent user when its scenario starts. That agent
-	// user has one app user per entry in the suite's `userSetup`, with that entry's identifiers
-	// and data, and this app user. A `userSetup` entry for the app running the scenario sets up
+	// user has one app user per entry in the scenario's `userSetup`, or its suite's when the
+	// scenario sets none, with that entry's identifiers and data, and this app user. A `userSetup` entry for the app running the scenario sets up
 	// this app user itself. Absent until the scenario starts.
 	//
 	// The app running the scenario can change only this app user, for example to add data,
@@ -1901,6 +2013,7 @@ var (
 	scenarioRunFieldSummary     = big.NewInt(1 << 8)
 	scenarioRunFieldCreatedAt   = big.NewInt(1 << 9)
 	scenarioRunFieldUpdatedAt   = big.NewInt(1 << 10)
+	scenarioRunFieldCreatedBy   = big.NewInt(1 << 11)
 )
 
 type ScenarioRun struct {
@@ -1929,6 +2042,10 @@ type ScenarioRun struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// When the run was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who started the run. `mavenUserId` names the person when an app started it for someone
+	// signed in to Maven, such as a person in Agent Designer; `actingAppId` names the app. Absent
+	// when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -2012,6 +2129,13 @@ func (s *ScenarioRun) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return s.UpdatedAt
+}
+
+func (s *ScenarioRun) GetCreatedBy() *ChangeAuthor {
+	if s == nil {
+		return nil
+	}
+	return s.CreatedBy
 }
 
 func (s *ScenarioRun) GetExtraProperties() map[string]interface{} {
@@ -2100,6 +2224,13 @@ func (s *ScenarioRun) SetCreatedAt(createdAt time.Time) {
 func (s *ScenarioRun) SetUpdatedAt(updatedAt time.Time) {
 	s.UpdatedAt = updatedAt
 	s.require(scenarioRunFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *ScenarioRun) SetCreatedBy(createdBy *ChangeAuthor) {
+	s.CreatedBy = createdBy
+	s.require(scenarioRunFieldCreatedBy)
 }
 
 func (s *ScenarioRun) UnmarshalJSON(data []byte) error {
@@ -3486,6 +3617,8 @@ var (
 	scenarioSuiteFieldData              = big.NewInt(1 << 6)
 	scenarioSuiteFieldCreatedAt         = big.NewInt(1 << 7)
 	scenarioSuiteFieldUpdatedAt         = big.NewInt(1 << 8)
+	scenarioSuiteFieldCreatedBy         = big.NewInt(1 << 9)
+	scenarioSuiteFieldUpdatedBy         = big.NewInt(1 << 10)
 )
 
 type ScenarioSuite struct {
@@ -3507,6 +3640,10 @@ type ScenarioSuite struct {
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
 	// When the suite was last updated.
 	UpdatedAt time.Time `json:"updatedAt" url:"updatedAt"`
+	// Who created the suite. Absent when no one was recorded.
+	CreatedBy *ChangeAuthor `json:"createdBy,omitempty" url:"createdBy,omitempty"`
+	// Who last changed the suite, as `updatedAt` dates it. Absent when no one was recorded.
+	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -3576,6 +3713,20 @@ func (s *ScenarioSuite) GetUpdatedAt() time.Time {
 		return time.Time{}
 	}
 	return s.UpdatedAt
+}
+
+func (s *ScenarioSuite) GetCreatedBy() *ChangeAuthor {
+	if s == nil {
+		return nil
+	}
+	return s.CreatedBy
+}
+
+func (s *ScenarioSuite) GetUpdatedBy() *ChangeAuthor {
+	if s == nil {
+		return nil
+	}
+	return s.UpdatedBy
 }
 
 func (s *ScenarioSuite) GetExtraProperties() map[string]interface{} {
@@ -3650,6 +3801,20 @@ func (s *ScenarioSuite) SetCreatedAt(createdAt time.Time) {
 func (s *ScenarioSuite) SetUpdatedAt(updatedAt time.Time) {
 	s.UpdatedAt = updatedAt
 	s.require(scenarioSuiteFieldUpdatedAt)
+}
+
+// SetCreatedBy sets the CreatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *ScenarioSuite) SetCreatedBy(createdBy *ChangeAuthor) {
+	s.CreatedBy = createdBy
+	s.require(scenarioSuiteFieldCreatedBy)
+}
+
+// SetUpdatedBy sets the UpdatedBy field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *ScenarioSuite) SetUpdatedBy(updatedBy *ChangeAuthor) {
+	s.UpdatedBy = updatedBy
+	s.require(scenarioSuiteFieldUpdatedBy)
 }
 
 func (s *ScenarioSuite) UnmarshalJSON(data []byte) error {

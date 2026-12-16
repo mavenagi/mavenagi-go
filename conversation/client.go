@@ -101,7 +101,8 @@ func (c *Client) Patch(
 	return response.Body, nil
 }
 
-// Get a conversation
+// Get a conversation with its messages. Search results have no messages, so get each
+// conversation you need to review before you say why the agent answered as it did.
 //
 // <Note>**Required permission:** `read:conversations`</Note>
 func (c *Client) Get(
@@ -434,6 +435,11 @@ func (c *Client) AddConversationMetadata(
 // Update metadata supplied by the calling application for an existing conversation.
 // Does not modify metadata saved by other apps.
 //
+// The values are saved under the calling app, whichever app the conversation belongs to. For
+// example, a custom capability's writes go under the agent's default app. Read them back from
+// `allMetadata` of `get`, keyed by that app's ID. A Charter's conversation metadata rule reads
+// every app's metadata merged, and the conversation's own app wins when two apps set one key.
+//
 // If a metadata field already exists for the calling app, it will be overwritten.
 // If it does not exist, it will be added. Will not remove metadata fields.
 //
@@ -461,7 +467,18 @@ func (c *Client) UpdateConversationMetadata(
 	return response.Body, nil
 }
 
-// Search conversations.
+// Search conversations. A result is a preview: it has the conversation's analysis but no
+// messages, so it does not show what the agent said or which knowledge and actions it used.
+// Before you say why the agent answered as it did, or suggest how to fix the agent, read each
+// conversation you draw on with `conversation.get`.
+//
+// Simulations, such as conversations from the Simulator or a scenario run, are left out unless
+// `filter.simulationFilter` is `SIMULATIONS` or `ALL`.
+//
+// To count conversations or follow a trend, use `analytics.getConversationTable` or
+// `analytics.getConversationChart`. They return only the numbers. Search returns each
+// conversation with its analysis and intelligent field values, so one page of 25 can be more
+// than 50,000 characters.
 //
 // Pagination is limited to the first 10,000 matching conversations: `(page + 1) * size` must
 // not exceed 10,000, and a request beyond that is rejected with a 400. To read past the
@@ -544,14 +561,16 @@ func (c *Client) Export(
 	return response.Body, nil
 }
 
+// Deprecated: create each simulation through the API instead. Call `initialize` with a `simulationContext`
+// to create a simulation conversation, then call `askSync` or `askStream` with its question. To keep a set
+// of tests and run them again after each change, use the scenarios API (`scenarios.createOrUpdate`,
+// `scenarios.startRun`).
+//
 // Import simulation conversations from a CSV file.
 //
 // This CSV format is very simple and only allows for one column: `question`. A header containing this column is required.
 // Each row will generate one simulation conversation, using the provided response config, if present.
 // The file can have at most 1,000 non-blank rows; a larger file is rejected with a 400.
-//
-// This API is offered for backwards compatibility.
-// Most API callers should create simulations programmatically to allow for more flexibility.
 //
 // Shown in Agent Designer as "Import questions".
 //
@@ -586,7 +605,8 @@ func (c *Client) ImportSimulations(
 //
 // <Warning>
 // Currently, messages can only be successfully delivered to conversations with the `ASYNC` capability.
-// Delivering to a user only reaches a conversation that already exists; it never starts a new one.
+// Delivering to a user only reaches a conversation that already exists, unless `openConversation` is set
+// and one of the apps in `appIds` opens a new one.
 // </Warning>
 //
 // <Warning>

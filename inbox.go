@@ -588,6 +588,7 @@ var (
 	inboxItemCreateRequestFieldExternalURL = big.NewInt(1 << 6)
 	inboxItemCreateRequestFieldAssignee    = big.NewInt(1 << 7)
 	inboxItemCreateRequestFieldReferences  = big.NewInt(1 << 8)
+	inboxItemCreateRequestFieldFixes       = big.NewInt(1 << 9)
 )
 
 type InboxItemCreateRequest struct {
@@ -614,6 +615,8 @@ type InboxItemCreateRequest struct {
 	Assignee *ScopedEntity `json:"assignee,omitempty" url:"assignee,omitempty"`
 	// An optional list of references to other entities that are related to this inbox item.
 	References []*ScopedEntity `json:"references,omitempty" url:"references,omitempty"`
+	// The ways to fix the problem, as instructions for an LLM. The list replaces the item's current fixes; leaving it out removes them. At most 10 fixes, each with a `name` of at most 100 characters and `instructions` of at most 10,000.
+	Fixes []*InboxItemInstructionFix `json:"fixes,omitempty" url:"fixes,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -683,6 +686,13 @@ func (i *InboxItemCreateRequest) GetReferences() []*ScopedEntity {
 		return nil
 	}
 	return i.References
+}
+
+func (i *InboxItemCreateRequest) GetFixes() []*InboxItemInstructionFix {
+	if i == nil {
+		return nil
+	}
+	return i.Fixes
 }
 
 func (i *InboxItemCreateRequest) GetExtraProperties() map[string]interface{} {
@@ -757,6 +767,13 @@ func (i *InboxItemCreateRequest) SetAssignee(assignee *ScopedEntity) {
 func (i *InboxItemCreateRequest) SetReferences(references []*ScopedEntity) {
 	i.References = references
 	i.require(inboxItemCreateRequestFieldReferences)
+}
+
+// SetFixes sets the Fixes field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemCreateRequest) SetFixes(fixes []*InboxItemInstructionFix) {
+	i.Fixes = fixes
+	i.require(inboxItemCreateRequestFieldFixes)
 }
 
 func (i *InboxItemCreateRequest) UnmarshalJSON(data []byte) error {

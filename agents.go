@@ -59,7 +59,8 @@ var (
 	agentPatchRequestFieldCategoryGenerationPromptText             = big.NewInt(1 << 9)
 	agentPatchRequestFieldCategoryIntelligentFieldID               = big.NewInt(1 << 10)
 	agentPatchRequestFieldContentSafetyViolationResponsePromptText = big.NewInt(1 << 11)
-	agentPatchRequestFieldRejectQuestionsWithoutKnowledge          = big.NewInt(1 << 12)
+	agentPatchRequestFieldVoice                                    = big.NewInt(1 << 12)
+	agentPatchRequestFieldRejectQuestionsWithoutKnowledge          = big.NewInt(1 << 13)
 )
 
 type AgentPatchRequest struct {
@@ -68,6 +69,7 @@ type AgentPatchRequest struct {
 	// The environment of the agent.
 	Environment *AgentEnvironment `json:"environment,omitempty" url:"-"`
 	// Archive the agent with `INACTIVE`, or bring an archived agent back with `ACTIVE`. See `Agent.status`.
+	// While the agent is archived, its scheduled triggers don't run. Unarchiving starts each one again from its next scheduled time; a run missed while archived is skipped.
 	Status *AgentStatus `json:"status,omitempty" url:"-"`
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
 	DefaultTimezone *string `json:"defaultTimezone,omitempty" url:"-"`
@@ -100,6 +102,8 @@ type AgentPatchRequest struct {
 	//
 	// Rejected with reason `VARIANT_REQUIRED` while `CONTENT_SAFETY_VIOLATION_RESPONSE_PROMPT_TEXT` is in the agent's `migrations.versionedEntityTypes`; set it in an agent variant through `patchVersionedSettings`.
 	ContentSafetyViolationResponsePromptText *string `json:"contentSafetyViolationResponsePromptText,omitempty" url:"-"`
+	// Changes to how the agent sounds on voice calls. See `Agent.voice`.
+	Voice *VoiceSettingsPatch `json:"voice,omitempty" url:"-"`
 	// Deprecated. Superseded by charters, which determine agent behavior per round. Has no effect for agents using charters.
 	//
 	// Return the system fallback message on all questions that have no relevant knowledge bases or actions.
@@ -200,6 +204,13 @@ func (a *AgentPatchRequest) SetContentSafetyViolationResponsePromptText(contentS
 	a.require(agentPatchRequestFieldContentSafetyViolationResponsePromptText)
 }
 
+// SetVoice sets the Voice field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AgentPatchRequest) SetVoice(voice *VoiceSettingsPatch) {
+	a.Voice = voice
+	a.require(agentPatchRequestFieldVoice)
+}
+
 // SetRejectQuestionsWithoutKnowledge sets the RejectQuestionsWithoutKnowledge field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
 func (a *AgentPatchRequest) SetRejectQuestionsWithoutKnowledge(rejectQuestionsWithoutKnowledge *bool) {
@@ -270,6 +281,7 @@ var (
 	agentFieldSystemFallbackMessage      = big.NewInt(1 << 11)
 	agentFieldPrompting                  = big.NewInt(1 << 12)
 	agentFieldCategoryIntelligentFieldID = big.NewInt(1 << 13)
+	agentFieldVoice                      = big.NewInt(1 << 14)
 )
 
 type Agent struct {
@@ -292,8 +304,14 @@ type Agent struct {
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
 	DefaultTimezone string `json:"defaultTimezone" url:"defaultTimezone"`
 	// The PII categories that are enabled for the agent.
-	// PII will be automatically redacted from all conversation message text.
-	// Attachments and form submissions are not affected.
+	// Each user message (`userMessageType` `USER`, `HUMAN_AGENT` or `EXTERNAL_SYSTEM`) and each
+	// steering request is redacted before it is saved, and the original text is not kept. Bot responses,
+	// bot suggestions and action results are not redacted, and neither are attachments and form
+	// submissions.
+	//
+	// A category can also match a number that isn't personal data, such as an order or tracking
+	// number. The saved message then shows asterisks in its place, and the agent can't use it.
+	// To keep such numbers, remove the category with `patch`.
 	//
 	// Defaults to `AbaRoutingNumber`, `CreditCardNumber`, `IpAddress`, `PhoneNumber`, `SwiftCode`,
 	// `UsBankAccountNumber`, `UsDriversLicenseNumber`, `UsIndividualTaxpayerIdentification`,
@@ -313,6 +331,8 @@ type Agent struct {
 	// When set, its value replaces the category generated from `prompting.categoryGenerationPromptText`.
 	// An inactive field produces no values, so conversations get no category until it is activated.
 	CategoryIntelligentFieldID *EntityIDWithoutAgent `json:"categoryIntelligentFieldId,omitempty" url:"categoryIntelligentFieldId,omitempty"`
+	// How the agent sounds on voice calls. It applies to the whole agent and every agent variant.
+	Voice *VoiceSettings `json:"voice" url:"voice"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -417,6 +437,13 @@ func (a *Agent) GetCategoryIntelligentFieldID() *EntityIDWithoutAgent {
 		return nil
 	}
 	return a.CategoryIntelligentFieldID
+}
+
+func (a *Agent) GetVoice() *VoiceSettings {
+	if a == nil {
+		return nil
+	}
+	return a.Voice
 }
 
 func (a *Agent) GetExtraProperties() map[string]interface{} {
@@ -526,6 +553,13 @@ func (a *Agent) SetPrompting(prompting *AgentPrompting) {
 func (a *Agent) SetCategoryIntelligentFieldID(categoryIntelligentFieldID *EntityIDWithoutAgent) {
 	a.CategoryIntelligentFieldID = categoryIntelligentFieldID
 	a.require(agentFieldCategoryIntelligentFieldID)
+}
+
+// SetVoice sets the Voice field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *Agent) SetVoice(voice *VoiceSettings) {
+	a.Voice = voice
+	a.require(agentFieldVoice)
 }
 
 func (a *Agent) UnmarshalJSON(data []byte) error {
@@ -1083,7 +1117,7 @@ type AgentStatus string
 const (
 	// The agent is in use.
 	AgentStatusActive AgentStatus = "ACTIVE"
-	// The agent is archived: marked as no longer in use. It still works as an `ACTIVE` agent does, answering conversations and running its triggers and apps, and it can be read and edited. Archived agents that stay unused may be deleted automatically in the future.
+	// The agent is archived: marked as no longer in use. Its scheduled triggers don't run. Otherwise it still works as an `ACTIVE` agent does, answering conversations and running its event triggers and apps, and it can be read and edited. Archived agents that stay unused may be deleted automatically in the future. Shown in Agent Designer as "Archived".
 	AgentStatusInactive AgentStatus = "INACTIVE"
 )
 
@@ -1649,4 +1683,343 @@ func (v *VersionedEntityTypeOrSetting) Accept(visitor VersionedEntityTypeOrSetti
 		return visitor.VisitAgentSettingName(v.AgentSettingName)
 	}
 	return fmt.Errorf("type %T does not include a non-empty union type", v)
+}
+
+// Whether Maven may record an agent's voice calls.
+//
+// In development: Maven doesn't apply this setting yet.
+type VoiceCallRecording string
+
+const (
+	// Maven may record the agent's calls.
+	VoiceCallRecordingOn VoiceCallRecording = "ON"
+	// Maven may not record the agent's calls.
+	VoiceCallRecordingOff VoiceCallRecording = "OFF"
+)
+
+func NewVoiceCallRecordingFromString(s string) (VoiceCallRecording, error) {
+	switch s {
+	case "ON":
+		return VoiceCallRecordingOn, nil
+	case "OFF":
+		return VoiceCallRecordingOff, nil
+	}
+	var t VoiceCallRecording
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceCallRecording) Ptr() *VoiceCallRecording {
+	return &v
+}
+
+// How an agent sounds on voice calls. Each setting works the same on every voice model Maven uses, so the agent sounds the same if Maven moves its calls to a different model.
+//
+// In development: Maven records these settings, but voice calls don't use them yet.
+var (
+	voiceSettingsFieldStyle     = big.NewInt(1 << 0)
+	voiceSettingsFieldSpeed     = big.NewInt(1 << 1)
+	voiceSettingsFieldRecording = big.NewInt(1 << 2)
+)
+
+type VoiceSettings struct {
+	// The voice the agent speaks with. `WARM` by default.
+	Style VoiceStyle `json:"style" url:"style"`
+	// How fast the agent speaks. `NORMAL` by default.
+	Speed VoiceSpeed `json:"speed" url:"speed"`
+	// Whether Maven may record the agent's voice calls. `ON` by default.
+	//
+	// With `ON`, Maven may record the agent's calls. With `OFF`, Maven may not record them.
+	//
+	// In development: Maven doesn't apply this setting yet, and no call can opt out of recording.
+	Recording VoiceCallRecording `json:"recording" url:"recording"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (v *VoiceSettings) GetStyle() VoiceStyle {
+	if v == nil {
+		return ""
+	}
+	return v.Style
+}
+
+func (v *VoiceSettings) GetSpeed() VoiceSpeed {
+	if v == nil {
+		return ""
+	}
+	return v.Speed
+}
+
+func (v *VoiceSettings) GetRecording() VoiceCallRecording {
+	if v == nil {
+		return ""
+	}
+	return v.Recording
+}
+
+func (v *VoiceSettings) GetExtraProperties() map[string]interface{} {
+	return v.extraProperties
+}
+
+func (v *VoiceSettings) require(field *big.Int) {
+	if v.explicitFields == nil {
+		v.explicitFields = big.NewInt(0)
+	}
+	v.explicitFields.Or(v.explicitFields, field)
+}
+
+// SetStyle sets the Style field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettings) SetStyle(style VoiceStyle) {
+	v.Style = style
+	v.require(voiceSettingsFieldStyle)
+}
+
+// SetSpeed sets the Speed field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettings) SetSpeed(speed VoiceSpeed) {
+	v.Speed = speed
+	v.require(voiceSettingsFieldSpeed)
+}
+
+// SetRecording sets the Recording field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettings) SetRecording(recording VoiceCallRecording) {
+	v.Recording = recording
+	v.require(voiceSettingsFieldRecording)
+}
+
+func (v *VoiceSettings) UnmarshalJSON(data []byte) error {
+	type unmarshaler VoiceSettings
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*v = VoiceSettings(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *v)
+	if err != nil {
+		return err
+	}
+	v.extraProperties = extraProperties
+	v.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (v *VoiceSettings) MarshalJSON() ([]byte, error) {
+	type embed VoiceSettings
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*v),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, v.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (v *VoiceSettings) String() string {
+	if len(v.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(v.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(v); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", v)
+}
+
+// A change to an agent's `VoiceSettings`. An absent field is left as it is.
+var (
+	voiceSettingsPatchFieldStyle     = big.NewInt(1 << 0)
+	voiceSettingsPatchFieldSpeed     = big.NewInt(1 << 1)
+	voiceSettingsPatchFieldRecording = big.NewInt(1 << 2)
+)
+
+type VoiceSettingsPatch struct {
+	// The voice the agent speaks with. See `VoiceSettings.style`.
+	Style *VoiceStyle `json:"style,omitempty" url:"style,omitempty"`
+	// How fast the agent speaks. See `VoiceSettings.speed`.
+	Speed *VoiceSpeed `json:"speed,omitempty" url:"speed,omitempty"`
+	// Whether Maven may record the agent's voice calls. See `VoiceSettings.recording`.
+	Recording *VoiceCallRecording `json:"recording,omitempty" url:"recording,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (v *VoiceSettingsPatch) GetStyle() *VoiceStyle {
+	if v == nil {
+		return nil
+	}
+	return v.Style
+}
+
+func (v *VoiceSettingsPatch) GetSpeed() *VoiceSpeed {
+	if v == nil {
+		return nil
+	}
+	return v.Speed
+}
+
+func (v *VoiceSettingsPatch) GetRecording() *VoiceCallRecording {
+	if v == nil {
+		return nil
+	}
+	return v.Recording
+}
+
+func (v *VoiceSettingsPatch) GetExtraProperties() map[string]interface{} {
+	return v.extraProperties
+}
+
+func (v *VoiceSettingsPatch) require(field *big.Int) {
+	if v.explicitFields == nil {
+		v.explicitFields = big.NewInt(0)
+	}
+	v.explicitFields.Or(v.explicitFields, field)
+}
+
+// SetStyle sets the Style field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettingsPatch) SetStyle(style *VoiceStyle) {
+	v.Style = style
+	v.require(voiceSettingsPatchFieldStyle)
+}
+
+// SetSpeed sets the Speed field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettingsPatch) SetSpeed(speed *VoiceSpeed) {
+	v.Speed = speed
+	v.require(voiceSettingsPatchFieldSpeed)
+}
+
+// SetRecording sets the Recording field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettingsPatch) SetRecording(recording *VoiceCallRecording) {
+	v.Recording = recording
+	v.require(voiceSettingsPatchFieldRecording)
+}
+
+func (v *VoiceSettingsPatch) UnmarshalJSON(data []byte) error {
+	type unmarshaler VoiceSettingsPatch
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*v = VoiceSettingsPatch(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *v)
+	if err != nil {
+		return err
+	}
+	v.extraProperties = extraProperties
+	v.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (v *VoiceSettingsPatch) MarshalJSON() ([]byte, error) {
+	type embed VoiceSettingsPatch
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*v),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, v.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (v *VoiceSettingsPatch) String() string {
+	if len(v.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(v.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(v); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", v)
+}
+
+// How fast an agent speaks on voice calls.
+type VoiceSpeed string
+
+const (
+	// Slower than the voice model's normal speed.
+	VoiceSpeedSlower VoiceSpeed = "SLOWER"
+	// The voice model's normal speed.
+	VoiceSpeedNormal VoiceSpeed = "NORMAL"
+	// Faster than the voice model's normal speed.
+	VoiceSpeedFaster VoiceSpeed = "FASTER"
+)
+
+func NewVoiceSpeedFromString(s string) (VoiceSpeed, error) {
+	switch s {
+	case "SLOWER":
+		return VoiceSpeedSlower, nil
+	case "NORMAL":
+		return VoiceSpeedNormal, nil
+	case "FASTER":
+		return VoiceSpeedFaster, nil
+	}
+	var t VoiceSpeed
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceSpeed) Ptr() *VoiceSpeed {
+	return &v
+}
+
+// A voice an agent can speak with. Each style is a Maven voice, not the voice of one voice model: Maven plays it with the closest voice of the model that runs the call. Maven can add styles.
+type VoiceStyle string
+
+const (
+	// An upbeat, energetic feminine voice.
+	VoiceStyleBright VoiceStyle = "BRIGHT"
+	// A warm, welcoming feminine voice.
+	VoiceStyleWarm VoiceStyle = "WARM"
+	// A soft, calm feminine voice.
+	VoiceStyleCalm VoiceStyle = "CALM"
+	// A clear, professional feminine voice.
+	VoiceStyleClear VoiceStyle = "CLEAR"
+	// A friendly, approachable masculine voice.
+	VoiceStyleFriendly VoiceStyle = "FRIENDLY"
+	// An even, measured masculine voice.
+	VoiceStyleSteady VoiceStyle = "STEADY"
+	// A low, resonant masculine voice.
+	VoiceStyleDeep VoiceStyle = "DEEP"
+	// A relaxed, easygoing masculine voice.
+	VoiceStyleCasual VoiceStyle = "CASUAL"
+)
+
+func NewVoiceStyleFromString(s string) (VoiceStyle, error) {
+	switch s {
+	case "BRIGHT":
+		return VoiceStyleBright, nil
+	case "WARM":
+		return VoiceStyleWarm, nil
+	case "CALM":
+		return VoiceStyleCalm, nil
+	case "CLEAR":
+		return VoiceStyleClear, nil
+	case "FRIENDLY":
+		return VoiceStyleFriendly, nil
+	case "STEADY":
+		return VoiceStyleSteady, nil
+	case "DEEP":
+		return VoiceStyleDeep, nil
+	case "CASUAL":
+		return VoiceStyleCasual, nil
+	}
+	var t VoiceStyle
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceStyle) Ptr() *VoiceStyle {
+	return &v
 }

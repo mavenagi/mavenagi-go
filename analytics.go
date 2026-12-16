@@ -2421,6 +2421,9 @@ func (c *ConversationDateHistogramRequest) String() string {
 
 // Calculates the number of unique values in the specified field.
 // Supports fields with list values as well.
+//
+// For `Users`, it counts users rather than their emails and phone numbers, and it is close to
+// exact up to about 40,000 users. See `Users`.
 var (
 	conversationDistinctCountFieldTargetField        = big.NewInt(1 << 0)
 	conversationDistinctCountFieldIntelligentFieldID = big.NewInt(1 << 1)

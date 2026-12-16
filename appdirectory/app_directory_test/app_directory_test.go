@@ -81,6 +81,46 @@ func TestAppDirectorySearchWithWireMock(
 	VerifyRequestCount(t, "POST", "/v1/directory/search", nil, 1)
 }
 
+func TestAppDirectorySearchFunctionsWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.DirectoryFunctionsSearchRequest{}
+	_, invocationErr := client.AppDirectory.SearchFunctions(
+		context.TODO(),
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/directory/functions/search", nil, 1)
+}
+
+func TestAppDirectoryGetFunctionWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	_, invocationErr := client.AppDirectory.GetFunction(
+		context.TODO(),
+		"appId",
+		"functionReferenceId",
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "GET", "/v1/directory/appId/functions/functionReferenceId", nil, 1)
+}
+
 func TestAppDirectoryGetWithWireMock(
 	t *testing.T,
 ) {

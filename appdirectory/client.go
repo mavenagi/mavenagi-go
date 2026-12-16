@@ -42,7 +42,10 @@ func NewClient(options *core.RequestOptions) *Client {
 	}
 }
 
-// Lists apps available to install on the agent, with filtering and pagination.
+// Lists apps available to install on the agent, with filtering and pagination. Each result is a
+// summary: `get` returns the app's full description, settings schema and instructions.
+//
+// <Note>**Required permission:** `read:apps`</Note>
 func (c *Client) Search(
 	ctx context.Context,
 	request *mavenagigo.DirectoryAppsSearchRequest,
@@ -59,10 +62,72 @@ func (c *Client) Search(
 	return response.Body, nil
 }
 
+// Searches the Functions of the apps that `search` shows to the agent. Use it to find a
+// Function to bind an action to.
+//
+// Each result is a Function that has a published version, in an ACTIVE state, in an app that
+// is not archived. Drafts, deleted Functions and INACTIVE Functions are not returned. Results
+// are newest first by default.
+//
+// Only a Function whose `functionType` is `ACTION` can run an action. To return only those,
+// set `filter.functionTypes` to `[ACTION]`.
+//
+// To bind an action to a result, the Function's app must be installed on the agent. If
+// `installed` is `NOT_INSTALLED`, install the app with `install` first. Then create an action
+// with `functionBinding.functionId` set to the result's `functionId` and
+// `functionBinding.versionId` set to its `publishedVersionId`. The action's parameters must
+// match the version's: read them, and the code, with `getFunction`.
+//
+// <Note>**Required permission:** `read:apps`</Note>
+func (c *Client) SearchFunctions(
+	ctx context.Context,
+	request *mavenagigo.DirectoryFunctionsSearchRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.DirectoryFunctionsSearchResponse, error) {
+	response, err := c.WithRawResponse.SearchFunctions(
+		ctx,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
+// Gets a Function of an app that `search` shows to the agent, with its published version, that
+// version's parameters and code included. Returns 404 for a Function that `searchFunctions`
+// does not return. Older versions and drafts are not returned.
+//
+// <Note>**Required permission:** `read:apps`</Note>
+func (c *Client) GetFunction(
+	ctx context.Context,
+	// The app that owns the Function (`functionId.appId`).
+	appID string,
+	// The Function's reference ID (`functionId.referenceId`).
+	functionReferenceID string,
+	opts ...option.RequestOption,
+) (*mavenagigo.DirectoryFunction, error) {
+	response, err := c.WithRawResponse.GetFunction(
+		ctx,
+		appID,
+		functionReferenceID,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
 // Gets an app and its installation status for the agent.
 //
 // Before installing, read `installationInstructions` for what to gather and set up first, and
 // `settingsSchema` for the settings `install` takes.
+//
+// `settings` returns each `HIDDEN` or `PARTIALLY_VISIBLE` entry as a secret reference
+// (`<kid>:<nonce>:<mac>`), not the secret. The reference is new on every read, so a value that
+// differs between two reads does not mean that the secret changed or leaked.
 //
 // Installing is often not the last step. Once the app is installed:
 //
@@ -172,8 +237,10 @@ func (c *Client) GetSettingDownloadURL(
 
 // Gets a presigned url for uploading a file app setting before installation.
 // Upload the file by sending its bytes in an HTTP PUT to the returned url.
-// The file must be a PNG, JPEG or web font of at most 2 MB. Once uploaded, it is read back
-// as the key's value, including for a key that was cleared.
+// The file must be a PNG, JPEG, SVG or web font of at most 2 MB. Once uploaded, it is read back
+// as the key's value, including for a key that was cleared. That value, like the returned
+// download URL, serves the file as a download. An `<img>` element or a CSS `@font-face` rule
+// shows it, but a browser that opens the URL directly downloads the file and does not show it.
 //
 // `settingsKey` is the setting's full path in the app's settings schema. For an image inside a
 // `section`, join the section's key and the image's key with a dot, such as `branding.logo`.

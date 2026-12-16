@@ -3233,11 +3233,13 @@ func (a AskType) Ptr() *AskType {
 //
 // * `UNSUPPORTED_TYPE`: The model only reads images and PDFs. The attachment is still stored and can be downloaded.
 // * `TOO_LARGE`: The attachment is larger than the LLM's size limit.
+// * `TOTAL_SIZE_EXCEEDED`: The attachment is within the size limit, but the message's attachments together are larger than the LLM accepts in one request, so this one was left out. Send fewer attachments at once.
 type AttachmentNotSentToModelReason string
 
 const (
-	AttachmentNotSentToModelReasonUnsupportedType AttachmentNotSentToModelReason = "UNSUPPORTED_TYPE"
-	AttachmentNotSentToModelReasonTooLarge        AttachmentNotSentToModelReason = "TOO_LARGE"
+	AttachmentNotSentToModelReasonUnsupportedType   AttachmentNotSentToModelReason = "UNSUPPORTED_TYPE"
+	AttachmentNotSentToModelReasonTooLarge          AttachmentNotSentToModelReason = "TOO_LARGE"
+	AttachmentNotSentToModelReasonTotalSizeExceeded AttachmentNotSentToModelReason = "TOTAL_SIZE_EXCEEDED"
 )
 
 func NewAttachmentNotSentToModelReasonFromString(s string) (AttachmentNotSentToModelReason, error) {
@@ -3246,6 +3248,8 @@ func NewAttachmentNotSentToModelReasonFromString(s string) (AttachmentNotSentToM
 		return AttachmentNotSentToModelReasonUnsupportedType, nil
 	case "TOO_LARGE":
 		return AttachmentNotSentToModelReasonTooLarge, nil
+	case "TOTAL_SIZE_EXCEEDED":
+		return AttachmentNotSentToModelReasonTotalSizeExceeded, nil
 	}
 	var t AttachmentNotSentToModelReason
 	return "", fmt.Errorf("%s is not a valid %T", s, t)
@@ -3384,8 +3388,9 @@ func (a *AttachmentNotSentToModelWarning) String() string {
 	return fmt.Sprintf("%#v", a)
 }
 
-// Attachments can be created either with inline data (up to 5MB) using the `content` field or by
-// referencing an asynchronously uploaded asset using the `assetId` field.
+// Attachments can be created either with inline data using the `content` field or by
+// referencing an asynchronously uploaded asset using the `assetId` field. Ask accepts inline data
+// up to 5 MB; initialize, append, deliver, and patch store inline data up to 25 MB.
 //
 // See the Assets APIs for more details on how to upload assets and get an asset ID.
 //
@@ -3432,7 +3437,7 @@ type AttachmentRequest struct {
 	Type string `json:"type" url:"type"`
 	// An optional name for the attachment.
 	Name *string `json:"name,omitempty" url:"name,omitempty"`
-	// Inline attachment data, up to 5MB.
+	// Inline attachment data. Ask accepts up to 5 MB; initialize, append, deliver, and patch store up to 25 MB. Use the Assets API for larger files.
 	Content *[]byte `json:"content,omitempty" url:"content,omitempty"`
 	// The ID of an asynchronously uploaded asset.
 	AssetID *EntityIDBase `json:"assetId,omitempty" url:"assetId,omitempty"`
@@ -5252,6 +5257,7 @@ var (
 	botLogicActionExecutedDetailFieldData             = big.NewInt(1 << 5)
 	botLogicActionExecutedDetailFieldStartedAt        = big.NewInt(1 << 6)
 	botLogicActionExecutedDetailFieldDurationMs       = big.NewInt(1 << 7)
+	botLogicActionExecutedDetailFieldMockOutcome      = big.NewInt(1 << 8)
 )
 
 type BotLogicActionExecutedDetail struct {
@@ -5268,6 +5274,8 @@ type BotLogicActionExecutedDetail struct {
 	//
 	// Absent in two cases: actions executed before per-action timing was recorded, and actions whose invocation never returned a result — it timed out, or threw before completing. The second case matters when aggregating: the attempts with no duration are disproportionately the slowest ones, so a percentile computed over this field alone is biased low. Count `executionError` alongside it rather than treating absent as "fast".
 	DurationMs *int64 `json:"durationMs,omitempty" url:"durationMs,omitempty"`
+	// How the conversation's `simulationContext` mocks handled this action, including when a fixed response was a failure. Absent outside a simulation that sets `actionMocks` or `defaultActionBehavior`, on actions recorded before this was tracked, and on an action the agent ran by itself that timed out or threw before returning a result.
+	MockOutcome *MockOutcome `json:"mockOutcome,omitempty" url:"mockOutcome,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5330,6 +5338,13 @@ func (b *BotLogicActionExecutedDetail) GetDurationMs() *int64 {
 		return nil
 	}
 	return b.DurationMs
+}
+
+func (b *BotLogicActionExecutedDetail) GetMockOutcome() *MockOutcome {
+	if b == nil {
+		return nil
+	}
+	return b.MockOutcome
 }
 
 func (b *BotLogicActionExecutedDetail) GetExtraProperties() map[string]interface{} {
@@ -5397,6 +5412,13 @@ func (b *BotLogicActionExecutedDetail) SetStartedAt(startedAt *time.Time) {
 func (b *BotLogicActionExecutedDetail) SetDurationMs(durationMs *int64) {
 	b.DurationMs = durationMs
 	b.require(botLogicActionExecutedDetailFieldDurationMs)
+}
+
+// SetMockOutcome sets the MockOutcome field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicActionExecutedDetail) SetMockOutcome(mockOutcome *MockOutcome) {
+	b.MockOutcome = mockOutcome
+	b.require(botLogicActionExecutedDetailFieldMockOutcome)
 }
 
 func (b *BotLogicActionExecutedDetail) UnmarshalJSON(data []byte) error {
@@ -5888,6 +5910,7 @@ var (
 	botLogicFormSubmissionItemFieldData             = big.NewInt(1 << 5)
 	botLogicFormSubmissionItemFieldStartedAt        = big.NewInt(1 << 6)
 	botLogicFormSubmissionItemFieldDurationMs       = big.NewInt(1 << 7)
+	botLogicFormSubmissionItemFieldMockOutcome      = big.NewInt(1 << 8)
 )
 
 type BotLogicFormSubmissionItem struct {
@@ -5904,6 +5927,8 @@ type BotLogicFormSubmissionItem struct {
 	//
 	// Absent in two cases: actions executed before per-action timing was recorded, and actions whose invocation never returned a result — it timed out, or threw before completing. The second case matters when aggregating: the attempts with no duration are disproportionately the slowest ones, so a percentile computed over this field alone is biased low. Count `executionError` alongside it rather than treating absent as "fast".
 	DurationMs *int64 `json:"durationMs,omitempty" url:"durationMs,omitempty"`
+	// How the conversation's `simulationContext` mocks handled this action, including when a fixed response was a failure. Absent outside a simulation that sets `actionMocks` or `defaultActionBehavior`, on actions recorded before this was tracked, and on an action the agent ran by itself that timed out or threw before returning a result.
+	MockOutcome *MockOutcome `json:"mockOutcome,omitempty" url:"mockOutcome,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -5966,6 +5991,13 @@ func (b *BotLogicFormSubmissionItem) GetDurationMs() *int64 {
 		return nil
 	}
 	return b.DurationMs
+}
+
+func (b *BotLogicFormSubmissionItem) GetMockOutcome() *MockOutcome {
+	if b == nil {
+		return nil
+	}
+	return b.MockOutcome
 }
 
 func (b *BotLogicFormSubmissionItem) GetExtraProperties() map[string]interface{} {
@@ -6033,6 +6065,13 @@ func (b *BotLogicFormSubmissionItem) SetStartedAt(startedAt *time.Time) {
 func (b *BotLogicFormSubmissionItem) SetDurationMs(durationMs *int64) {
 	b.DurationMs = durationMs
 	b.require(botLogicFormSubmissionItemFieldDurationMs)
+}
+
+// SetMockOutcome sets the MockOutcome field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicFormSubmissionItem) SetMockOutcome(mockOutcome *MockOutcome) {
+	b.MockOutcome = mockOutcome
+	b.require(botLogicFormSubmissionItemFieldMockOutcome)
 }
 
 func (b *BotLogicFormSubmissionItem) UnmarshalJSON(data []byte) error {
@@ -10711,7 +10750,7 @@ var (
 type ConversationModePrecondition struct {
 	// Operator to apply to this precondition
 	Operator *PreconditionOperator `json:"operator,omitempty" url:"operator,omitempty"`
-	// The mode the conversation must be running in for the precondition to be met. Omit the operator for an exact match, or set it to NOT to invert (NOT + VOICE is equivalent to TEXT). Any other operator is rejected with a 400.
+	// The mode the conversation must be running in for the precondition to be met. Use VOICE to apply a charter only on voice calls (phone or realtime audio), or TEXT to apply it only to written conversations such as chat and email. Omit the operator for an exact match, or set it to NOT to invert (NOT + VOICE is equivalent to TEXT). Any other operator is rejected with a 400.
 	ConversationMode ConversationMode `json:"conversationMode" url:"conversationMode"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -15027,7 +15066,7 @@ const (
 	ErrorReasonVariantLimitReached ErrorReason = "VARIANT_LIMIT_REACHED"
 	// The variant is receiving live traffic, so it can't be archived or deleted, including by a commit that archives its source. Move its traffic elsewhere first.
 	ErrorReasonCannotArchiveLiveVariant ErrorReason = "CANNOT_ARCHIVE_LIVE_VARIANT"
-	// A traffic rule, a simulation or an eval run names a variant with staged edits. Publish or discard them first.
+	// A traffic rule, a simulation or a scenario run names a variant with staged edits. Publish or discard them first.
 	ErrorReasonVariantHasStagedEdits ErrorReason = "VARIANT_HAS_STAGED_EDITS"
 	// The entity type is versioned on this agent, so the request must name the agent variant to read or write. Pass the variant's reference ID, and its owning app where the endpoint takes one; a request that names none is rejected.
 	ErrorReasonVariantRequired ErrorReason = "VARIANT_REQUIRED"
@@ -18587,6 +18626,7 @@ var (
 	inboxItemCustomFieldExternalURL = big.NewInt(1 << 11)
 	inboxItemCustomFieldAssignee    = big.NewInt(1 << 12)
 	inboxItemCustomFieldReferences  = big.NewInt(1 << 13)
+	inboxItemCustomFieldFixes       = big.NewInt(1 << 14)
 )
 
 type InboxItemCustom struct {
@@ -18623,6 +18663,8 @@ type InboxItemCustom struct {
 	Assignee *ScopedEntity `json:"assignee,omitempty" url:"assignee,omitempty"`
 	// An optional list of references to other entities that are related to this inbox item.
 	References []*ScopedEntity `json:"references,omitempty" url:"references,omitempty"`
+	// The ways to fix the problem. The person picks one. Empty when the item has no fixes.
+	Fixes []*InboxItemInstructionFix `json:"fixes" url:"fixes"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -18727,6 +18769,13 @@ func (i *InboxItemCustom) GetReferences() []*ScopedEntity {
 		return nil
 	}
 	return i.References
+}
+
+func (i *InboxItemCustom) GetFixes() []*InboxItemInstructionFix {
+	if i == nil {
+		return nil
+	}
+	return i.Fixes
 }
 
 func (i *InboxItemCustom) GetExtraProperties() map[string]interface{} {
@@ -18836,6 +18885,13 @@ func (i *InboxItemCustom) SetAssignee(assignee *ScopedEntity) {
 func (i *InboxItemCustom) SetReferences(references []*ScopedEntity) {
 	i.References = references
 	i.require(inboxItemCustomFieldReferences)
+}
+
+// SetFixes sets the Fixes field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemCustom) SetFixes(fixes []*InboxItemInstructionFix) {
+	i.Fixes = fixes
+	i.require(inboxItemCustomFieldFixes)
 }
 
 func (i *InboxItemCustom) UnmarshalJSON(data []byte) error {
@@ -19566,6 +19622,105 @@ func (i *InboxItemFixDeactivateDocument) MarshalJSON() ([]byte, error) {
 }
 
 func (i *InboxItemFixDeactivateDocument) String() string {
+	if len(i.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(i.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(i); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", i)
+}
+
+// One way to fix the problem that a custom inbox item describes, written as instructions for an LLM.
+//
+// Maven does not make the change. To use a fix, follow its `instructions` with the tools that they name, and confirm with the person that the change is done. Then call `inbox.patch` with the item's `id.referenceId` as `inboxItemId`, its `id.appId` as `appId`, and `status` set to `USER_RESOLVED`.
+var (
+	inboxItemInstructionFixFieldName         = big.NewInt(1 << 0)
+	inboxItemInstructionFixFieldInstructions = big.NewInt(1 << 1)
+)
+
+type InboxItemInstructionFix struct {
+	// A short label that the person picks the fix by, such as "Clear the prompt text".
+	Name string `json:"name" url:"name"`
+	// What an LLM does to make the fix, such as which tool to call and what to confirm with the person first.
+	Instructions string `json:"instructions" url:"instructions"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (i *InboxItemInstructionFix) GetName() string {
+	if i == nil {
+		return ""
+	}
+	return i.Name
+}
+
+func (i *InboxItemInstructionFix) GetInstructions() string {
+	if i == nil {
+		return ""
+	}
+	return i.Instructions
+}
+
+func (i *InboxItemInstructionFix) GetExtraProperties() map[string]interface{} {
+	return i.extraProperties
+}
+
+func (i *InboxItemInstructionFix) require(field *big.Int) {
+	if i.explicitFields == nil {
+		i.explicitFields = big.NewInt(0)
+	}
+	i.explicitFields.Or(i.explicitFields, field)
+}
+
+// SetName sets the Name field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemInstructionFix) SetName(name string) {
+	i.Name = name
+	i.require(inboxItemInstructionFixFieldName)
+}
+
+// SetInstructions sets the Instructions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (i *InboxItemInstructionFix) SetInstructions(instructions string) {
+	i.Instructions = instructions
+	i.require(inboxItemInstructionFixFieldInstructions)
+}
+
+func (i *InboxItemInstructionFix) UnmarshalJSON(data []byte) error {
+	type unmarshaler InboxItemInstructionFix
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*i = InboxItemInstructionFix(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *i)
+	if err != nil {
+		return err
+	}
+	i.extraProperties = extraProperties
+	i.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (i *InboxItemInstructionFix) MarshalJSON() ([]byte, error) {
+	type embed InboxItemInstructionFix
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*i),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, i.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (i *InboxItemInstructionFix) String() string {
 	if len(i.rawJSON) > 0 {
 		if value, err := internal.StringifyJSON(i.rawJSON); err == nil {
 			return value
@@ -22980,6 +23135,39 @@ func (m *MetadataPrecondition) String() string {
 	return fmt.Sprintf("%#v", m)
 }
 
+// How a simulation's mocks handled an action: whether an `actionMocks` entry named it, and whether its app was called.
+type MockOutcome string
+
+const (
+	// An `actionMocks` entry named the action and returned its `fixedResponse`. The app was not called.
+	MockOutcomeMocked MockOutcome = "MOCKED"
+	// An `actionMocks` entry named the action with `callApp`, so its app was called.
+	MockOutcomePassedThrough MockOutcome = "PASSED_THROUGH"
+	// No `actionMocks` entry named the action, and `defaultActionBehavior` returned its `fixedResponse`. The app was not called.
+	MockOutcomeIntercepted MockOutcome = "INTERCEPTED"
+	// No `actionMocks` entry named the action, and its app was called, by a `callApp` `defaultActionBehavior` or because none was set.
+	MockOutcomeFellThrough MockOutcome = "FELL_THROUGH"
+)
+
+func NewMockOutcomeFromString(s string) (MockOutcome, error) {
+	switch s {
+	case "MOCKED":
+		return MockOutcomeMocked, nil
+	case "PASSED_THROUGH":
+		return MockOutcomePassedThrough, nil
+	case "INTERCEPTED":
+		return MockOutcomeIntercepted, nil
+	case "FELL_THROUGH":
+		return MockOutcomeFellThrough, nil
+	}
+	var t MockOutcome
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (m MockOutcome) Ptr() *MockOutcome {
+	return &m
+}
+
 type Month string
 
 const (
@@ -25999,6 +26187,120 @@ func NewPiiCategoryFromString(s string) (PiiCategory, error) {
 
 func (p PiiCategory) Ptr() *PiiCategory {
 	return &p
+}
+
+// A part of a message's text that PII redaction masked.
+var (
+	piiRedactionFieldCategory   = big.NewInt(1 << 0)
+	piiRedactionFieldStartIndex = big.NewInt(1 << 1)
+	piiRedactionFieldEndIndex   = big.NewInt(1 << 2)
+)
+
+type PiiRedaction struct {
+	// The PII category that matched the masked text.
+	Category PiiCategory `json:"category" url:"category"`
+	// The index in the message's `text` of the first masked character, in UTF-16 code units, counted from 0.
+	StartIndex int `json:"startIndex" url:"startIndex"`
+	// The index in the message's `text` after the last masked character, in UTF-16 code units.
+	EndIndex int `json:"endIndex" url:"endIndex"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (p *PiiRedaction) GetCategory() PiiCategory {
+	if p == nil {
+		return ""
+	}
+	return p.Category
+}
+
+func (p *PiiRedaction) GetStartIndex() int {
+	if p == nil {
+		return 0
+	}
+	return p.StartIndex
+}
+
+func (p *PiiRedaction) GetEndIndex() int {
+	if p == nil {
+		return 0
+	}
+	return p.EndIndex
+}
+
+func (p *PiiRedaction) GetExtraProperties() map[string]interface{} {
+	return p.extraProperties
+}
+
+func (p *PiiRedaction) require(field *big.Int) {
+	if p.explicitFields == nil {
+		p.explicitFields = big.NewInt(0)
+	}
+	p.explicitFields.Or(p.explicitFields, field)
+}
+
+// SetCategory sets the Category field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PiiRedaction) SetCategory(category PiiCategory) {
+	p.Category = category
+	p.require(piiRedactionFieldCategory)
+}
+
+// SetStartIndex sets the StartIndex field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PiiRedaction) SetStartIndex(startIndex int) {
+	p.StartIndex = startIndex
+	p.require(piiRedactionFieldStartIndex)
+}
+
+// SetEndIndex sets the EndIndex field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (p *PiiRedaction) SetEndIndex(endIndex int) {
+	p.EndIndex = endIndex
+	p.require(piiRedactionFieldEndIndex)
+}
+
+func (p *PiiRedaction) UnmarshalJSON(data []byte) error {
+	type unmarshaler PiiRedaction
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*p = PiiRedaction(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *p)
+	if err != nil {
+		return err
+	}
+	p.extraProperties = extraProperties
+	p.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (p *PiiRedaction) MarshalJSON() ([]byte, error) {
+	type embed PiiRedaction
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*p),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, p.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (p *PiiRedaction) String() string {
+	if len(p.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(p.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(p); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", p)
 }
 
 type Precondition struct {
@@ -29412,7 +29714,8 @@ func (s *SimulationActionMock) String() string {
 	return fmt.Sprintf("%#v", s)
 }
 
-// Conversations with a simulation context are the runs on the Agent Designer "Simulator" page.
+// Conversations with a simulation context are the runs on the Agent Designer "Simulator" page, and
+// the conversations that a scenario run creates.
 //
 // By default, an action the agent executes in a simulation calls its app, with mode
 // `SIMULATION`, and the app may act on real systems. To keep an action's app from being called, give it an
@@ -31086,7 +31389,7 @@ const (
 	SystemEventNameSyncStarted SystemEventName = "SYNC_STARTED"
 	// A data sync with an external system finished
 	SystemEventNameSyncCompleted SystemEventName = "SYNC_COMPLETED"
-	// A data sync with an external system failed
+	// A data sync with an external system failed. Maven sends it when a knowledge base version fails, its refresh or its indexing, so a trigger can report it. `references` carries the knowledge base (`KNOWLEDGE_BASE`) and the version (`KNOWLEDGE_BASE_VERSION`), and `contextInfo.additionalData.errorMessage` says why, when known. A failed refresh may take the knowledge base out of retrieval; a failed version or indexing leaves it answering from its last good version. Maven sends one per version.
 	SystemEventNameSyncFailed SystemEventName = "SYNC_FAILED"
 	// A conversation was closed, by setting `open` to false through the conversation PATCH. `references` carries the conversation. Maven records it once it has finished analyzing the conversation (its summary, category and intelligent field values), so the conversation's data is final when the event arrives; that can be a little after the close.
 	SystemEventNameConversationClosed SystemEventName = "CONVERSATION_CLOSED"
@@ -31478,7 +31781,8 @@ type TextFormatJSONSchema struct {
 	// to fill each field, so name and describe them as you would for a reader.
 	//
 	// The answer is enforced against this schema rather than merely guided by it, so the schema
-	// has to be one that can be enforced. Each rule is checked when the request arrives.
+	// has to be one that can be enforced. Maven checks the submitted schema when the request
+	// arrives.
 	//
 	// **Schema Requirements:**
 	// - Root type must be "object" with a non-empty `properties` map
@@ -31487,15 +31791,26 @@ type TextFormatJSONSchema struct {
 	// - Required fields: All fields must be required (no optional properties). A value that may be absent is required with a type that includes `null`, so expect every property to come back, with `null` where it does not apply
 	// - Additional properties: Must be set to false
 	//
-	// **Limits:**
+	// **Limits for the complete answer schema:**
 	// - Maximum nesting depth: 5 levels
 	// - Maximum total properties: 100
 	// - Maximum total string length: 15,000 characters
 	// - Maximum total enum values: 500
 	//
-	// Recursive schemas are supported; a self-reference resolves against this schema. Describe
-	// the object as a whole with `description` below, and annotate individual fields with their
-	// own `description`.
+	// Maven places this object inside the answer schema, alongside fields such as the prose
+	// reply, quick replies, and citations. The complete schema must fit these limits, so a
+	// five-level caller object is too deep and the available property count depends on the
+	// answer features in use. The legacy check of the complete schema is off by default. When
+	// it is enabled, `ask`, `askSync`, and `askStream` can return HTTP 400 before generating an
+	// answer or opening the stream. The error identifies the rule that failed.
+	//
+	// Recursive schemas are supported. A self-reference resolves against this schema.
+	// Maven discards annotations beside a `$ref`, such as `title`, `description`, and
+	// `default`. The complete schema check rejects any other keyword in the same schema object,
+	// and a `$ref` that does not name the schema itself (`#`) or a whole definition
+	// (`#/$defs/<name>`). Put value constraints and any description the model should read in
+	// the referenced schema. Describe the object as a whole with `description` below, and
+	// annotate individual fields with their own `description`.
 	Schema interface{} `json:"schema" url:"schema"`
 	// What the object as a whole is for, where a property's own `description` describes that one field. Takes precedence over a `description` at the root of the schema.
 	// Keep it to a description of the object. It is not a place to put instructions for the agent or per-request context — those belong in the agent's own configuration and in `text`.
@@ -32425,16 +32740,13 @@ func (u *UserData) String() string {
 }
 
 var (
-	userDataEffectFieldData       = big.NewInt(1 << 0)
-	userDataEffectFieldRemoveKeys = big.NewInt(1 << 1)
+	userDataEffectFieldData = big.NewInt(1 << 0)
 )
 
 type UserDataEffect struct {
-	// Keys to set. Keys not named are left as they are.
+	// Keys to set. Keys not named are left as they are. There is no delete; an empty string
+	// blanks a key's value.
 	Data map[string]*UserDataPatch `json:"data,omitempty" url:"data,omitempty"`
-	// Keys to clear. Each is set to an empty string with `VISIBLE` visibility; there is no
-	// delete. A key may not also appear in `data`.
-	RemoveKeys []string `json:"removeKeys,omitempty" url:"removeKeys,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -32448,13 +32760,6 @@ func (u *UserDataEffect) GetData() map[string]*UserDataPatch {
 		return nil
 	}
 	return u.Data
-}
-
-func (u *UserDataEffect) GetRemoveKeys() []string {
-	if u == nil {
-		return nil
-	}
-	return u.RemoveKeys
 }
 
 func (u *UserDataEffect) GetExtraProperties() map[string]interface{} {
@@ -32473,13 +32778,6 @@ func (u *UserDataEffect) require(field *big.Int) {
 func (u *UserDataEffect) SetData(data map[string]*UserDataPatch) {
 	u.Data = data
 	u.require(userDataEffectFieldData)
-}
-
-// SetRemoveKeys sets the RemoveKeys field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (u *UserDataEffect) SetRemoveKeys(removeKeys []string) {
-	u.RemoveKeys = removeKeys
-	u.require(userDataEffectFieldRemoveKeys)
 }
 
 func (u *UserDataEffect) UnmarshalJSON(data []byte) error {
@@ -33522,6 +33820,7 @@ var (
 	userMessageFieldUpdatedBy             = big.NewInt(1 << 13)
 	userMessageFieldResponseState         = big.NewInt(1 << 14)
 	userMessageFieldTimezone              = big.NewInt(1 << 15)
+	userMessageFieldLogic                 = big.NewInt(1 << 16)
 )
 
 type UserMessage struct {
@@ -33574,6 +33873,10 @@ type UserMessage struct {
 	// Absent when the request did not supply one, in which case the agent's default timezone
 	// applied.
 	Timezone *string `json:"timezone,omitempty" url:"timezone,omitempty"`
+	// What Maven did to this message when it received it. Only present on the getConversation
+	// request, unless it passes `includeLogic=false`. Absent when Maven recorded nothing about
+	// the message.
+	Logic *UserMessageLogic `json:"logic,omitempty" url:"logic,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -33692,6 +33995,13 @@ func (u *UserMessage) GetTimezone() *string {
 		return nil
 	}
 	return u.Timezone
+}
+
+func (u *UserMessage) GetLogic() *UserMessageLogic {
+	if u == nil {
+		return nil
+	}
+	return u.Logic
 }
 
 func (u *UserMessage) GetExtraProperties() map[string]interface{} {
@@ -33815,6 +34125,13 @@ func (u *UserMessage) SetResponseState(responseState *UserMessageResponseState) 
 func (u *UserMessage) SetTimezone(timezone *string) {
 	u.Timezone = timezone
 	u.require(userMessageFieldTimezone)
+}
+
+// SetLogic sets the Logic field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (u *UserMessage) SetLogic(logic *UserMessageLogic) {
+	u.Logic = logic
+	u.require(userMessageFieldLogic)
 }
 
 func (u *UserMessage) UnmarshalJSON(data []byte) error {
@@ -34037,6 +34354,94 @@ func (u *UserMessageBase) MarshalJSON() ([]byte, error) {
 }
 
 func (u *UserMessageBase) String() string {
+	if len(u.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(u.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(u); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", u)
+}
+
+// What Maven did to a user message when it received it.
+var (
+	userMessageLogicFieldPiiRedactions = big.NewInt(1 << 0)
+)
+
+type UserMessageLogic struct {
+	// The parts of the message's `text` that PII redaction masked, in text order, each with the
+	// PII category that matched it. The masked value itself is not kept. To stop a category
+	// from masking values, remove it from the agent's `enabledPiiCategories`.
+	//
+	// The offsets index the untranslated `text`. When the request sets `translationLanguage`,
+	// the categories still apply but the offsets do not match the translated `text`.
+	//
+	// Absent when nothing was masked or Maven did not record the masked parts, which includes
+	// messages saved before Maven recorded redactions.
+	PiiRedactions []*PiiRedaction `json:"piiRedactions,omitempty" url:"piiRedactions,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (u *UserMessageLogic) GetPiiRedactions() []*PiiRedaction {
+	if u == nil {
+		return nil
+	}
+	return u.PiiRedactions
+}
+
+func (u *UserMessageLogic) GetExtraProperties() map[string]interface{} {
+	return u.extraProperties
+}
+
+func (u *UserMessageLogic) require(field *big.Int) {
+	if u.explicitFields == nil {
+		u.explicitFields = big.NewInt(0)
+	}
+	u.explicitFields.Or(u.explicitFields, field)
+}
+
+// SetPiiRedactions sets the PiiRedactions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (u *UserMessageLogic) SetPiiRedactions(piiRedactions []*PiiRedaction) {
+	u.PiiRedactions = piiRedactions
+	u.require(userMessageLogicFieldPiiRedactions)
+}
+
+func (u *UserMessageLogic) UnmarshalJSON(data []byte) error {
+	type unmarshaler UserMessageLogic
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*u = UserMessageLogic(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *u)
+	if err != nil {
+		return err
+	}
+	u.extraProperties = extraProperties
+	u.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (u *UserMessageLogic) MarshalJSON() ([]byte, error) {
+	type embed UserMessageLogic
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*u),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, u.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (u *UserMessageLogic) String() string {
 	if len(u.rawJSON) > 0 {
 		if value, err := internal.StringifyJSON(u.rawJSON); err == nil {
 			return value

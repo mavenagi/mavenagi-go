@@ -1656,7 +1656,17 @@ type KnowledgeBaseResponse struct {
 	UpdatedBy *ChangeAuthor `json:"updatedBy,omitempty" url:"updatedBy,omitempty"`
 	// ID that uniquely identifies this knowledge base
 	KnowledgeBaseID *EntityID `json:"knowledgeBaseId" url:"knowledgeBaseId"`
-	// ID of the knowledge base version that is currently active. Documents can be fetched using this version ID.
+	// ID of the most recent knowledge base version finalized with status `SUCCEEDED`. Finalizing
+	// a version as `FAILED` or `CANCELED` does not change it. Before the first successful
+	// finalize, it names the placeholder version created with the knowledge base; the first
+	// `createKnowledgeBaseVersion` call marks that placeholder `FAILED` if it is still pending.
+	// A successfully finalized version may still be indexing, and until it publishes the agent
+	// keeps serving the version published before it.
+	// To find the serving version, call `listKnowledgeBaseVersions` and take the newest version
+	// whose `indexingState.status` is `PUBLISHED`; older versions can stay `PUBLISHED`. If none
+	// is `PUBLISHED`, take the newest version whose `status` is `SUCCEEDED` and that has no
+	// `indexingState`: it was created without versioned indexing. If there is neither, no
+	// version is serving yet.
 	ActiveVersionID *EntityID `json:"activeVersionId,omitempty" url:"activeVersionId,omitempty"`
 	// Deprecated. Do not use this field: it is not the status of the most recent version and is
 	// often inaccurate. To get the status of the latest refresh, call
@@ -3625,9 +3635,9 @@ type KnowledgeDocumentRequest struct {
 	//   - application/vnd.openxmlformats-officedocument.wordprocessingml.document (docx)
 	//   - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet (xlsx)
 	//
-	// Multi-record formats that fan out into many documents (text/csv, application/json,
-	// application/jsonl) are not supported here. Any other type accepted by `initiateUpload`
-	// (e.g. images, audio, video) will result in a failed knowledge base version.
+	// Any other type, including the multi-record formats (text/csv, application/json,
+	// application/jsonl) and the images, audio, and video `initiateUpload` accepts, is
+	// rejected with a 400.
 	// Either this or content is required, but not both. The asset must have a checksum provided at commit time (see `commitUpload`).
 	AssetID *EntityIDWithoutAgent `json:"assetId,omitempty" url:"assetId,omitempty"`
 	// The content of the document. Not shown directly to users. May be provided in HTML or markdown. HTML will be converted to markdown automatically. Images are not currently supported and will be ignored. Either this or assetId is required, but not both

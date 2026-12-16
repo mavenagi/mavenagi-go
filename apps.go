@@ -9,6 +9,138 @@ import (
 	big "math/big"
 )
 
+var (
+	appLogoUploadURLRequestFieldContentType   = big.NewInt(1 << 0)
+	appLogoUploadURLRequestFieldContentLength = big.NewInt(1 << 1)
+)
+
+type AppLogoUploadURLRequest struct {
+	// The file's media type, `image/png`, `image/jpeg` or `image/svg+xml`.
+	ContentType string `json:"contentType" url:"-"`
+	// The file's size in bytes, at most 2097152 (2 MB).
+	ContentLength int `json:"contentLength" url:"-"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+}
+
+func (a *AppLogoUploadURLRequest) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetContentType sets the ContentType field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppLogoUploadURLRequest) SetContentType(contentType string) {
+	a.ContentType = contentType
+	a.require(appLogoUploadURLRequestFieldContentType)
+}
+
+// SetContentLength sets the ContentLength field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppLogoUploadURLRequest) SetContentLength(contentLength int) {
+	a.ContentLength = contentLength
+	a.require(appLogoUploadURLRequestFieldContentLength)
+}
+
+var (
+	appLogoUploadURLResponseFieldUploadURL = big.NewInt(1 << 0)
+	appLogoUploadURLResponseFieldLogoURL   = big.NewInt(1 << 1)
+)
+
+type AppLogoUploadURLResponse struct {
+	// Presigned URL to send the logo's bytes to in an HTTP PUT. It is valid for a short time only.
+	UploadURL string `json:"uploadUrl" url:"uploadUrl"`
+	// Presigned URL that the logo can be read from after the upload. It is valid for a short time only.
+	LogoURL string `json:"logoUrl" url:"logoUrl"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (a *AppLogoUploadURLResponse) GetUploadURL() string {
+	if a == nil {
+		return ""
+	}
+	return a.UploadURL
+}
+
+func (a *AppLogoUploadURLResponse) GetLogoURL() string {
+	if a == nil {
+		return ""
+	}
+	return a.LogoURL
+}
+
+func (a *AppLogoUploadURLResponse) GetExtraProperties() map[string]interface{} {
+	return a.extraProperties
+}
+
+func (a *AppLogoUploadURLResponse) require(field *big.Int) {
+	if a.explicitFields == nil {
+		a.explicitFields = big.NewInt(0)
+	}
+	a.explicitFields.Or(a.explicitFields, field)
+}
+
+// SetUploadURL sets the UploadURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppLogoUploadURLResponse) SetUploadURL(uploadURL string) {
+	a.UploadURL = uploadURL
+	a.require(appLogoUploadURLResponseFieldUploadURL)
+}
+
+// SetLogoURL sets the LogoURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppLogoUploadURLResponse) SetLogoURL(logoURL string) {
+	a.LogoURL = logoURL
+	a.require(appLogoUploadURLResponseFieldLogoURL)
+}
+
+func (a *AppLogoUploadURLResponse) UnmarshalJSON(data []byte) error {
+	type unmarshaler AppLogoUploadURLResponse
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*a = AppLogoUploadURLResponse(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *a)
+	if err != nil {
+		return err
+	}
+	a.extraProperties = extraProperties
+	a.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (a *AppLogoUploadURLResponse) MarshalJSON() ([]byte, error) {
+	type embed AppLogoUploadURLResponse
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*a),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, a.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (a *AppLogoUploadURLResponse) String() string {
+	if len(a.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(a.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(a); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", a)
+}
+
 // The fields to change. Leave a field out to keep it. Set a text field to null to clear it; send `[]` to empty a list.
 var (
 	appPatchRequestFieldName                     = big.NewInt(1 << 0)
@@ -42,7 +174,7 @@ type AppPatchRequest struct {
 	Links []*Link `json:"links,omitempty" url:"links,omitempty"`
 	// The settings the app accepts, which the person installing it fills in.
 	SettingsSchema *SettingsSchema `json:"settingsSchema,omitempty" url:"settingsSchema,omitempty"`
-	// The Maven API permissions the app's Functions get when they run. You can request only permissions you hold yourself.
+	// The Maven API permissions the app's Functions get when they run. You can request only permissions you hold yourself. The list is stored with each permission once, and a list too long for the app's token is refused with a 400.
 	RequestedPermissions []string `json:"requestedPermissions,omitempty" url:"requestedPermissions,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -244,22 +376,20 @@ func (a *AppPatchRequest) String() string {
 
 // An app's ID and name, and everything else its organization sets.
 var (
-	appRequestFieldDescription              = big.NewInt(1 << 0)
-	appRequestFieldShortDescription         = big.NewInt(1 << 1)
-	appRequestFieldCategories               = big.NewInt(1 << 2)
-	appRequestFieldCapabilities             = big.NewInt(1 << 3)
-	appRequestFieldInstallationInstructions = big.NewInt(1 << 4)
-	appRequestFieldInstructions             = big.NewInt(1 << 5)
-	appRequestFieldLinks                    = big.NewInt(1 << 6)
-	appRequestFieldSettingsSchema           = big.NewInt(1 << 7)
-	appRequestFieldID                       = big.NewInt(1 << 8)
-	appRequestFieldName                     = big.NewInt(1 << 9)
+	appRequestFieldShortDescription         = big.NewInt(1 << 0)
+	appRequestFieldCategories               = big.NewInt(1 << 1)
+	appRequestFieldCapabilities             = big.NewInt(1 << 2)
+	appRequestFieldInstallationInstructions = big.NewInt(1 << 3)
+	appRequestFieldInstructions             = big.NewInt(1 << 4)
+	appRequestFieldLinks                    = big.NewInt(1 << 5)
+	appRequestFieldSettingsSchema           = big.NewInt(1 << 6)
+	appRequestFieldID                       = big.NewInt(1 << 7)
+	appRequestFieldName                     = big.NewInt(1 << 8)
+	appRequestFieldDescription              = big.NewInt(1 << 9)
 	appRequestFieldRequestedPermissions     = big.NewInt(1 << 10)
 )
 
 type AppRequest struct {
-	// Full description shown on the app's detail page.
-	Description *string `json:"description,omitempty" url:"description,omitempty"`
 	// One-line summary shown on the app's card in the directory listing.
 	ShortDescription *string `json:"shortDescription,omitempty" url:"shortDescription,omitempty"`
 	// Categories the app is filed under in the directory.
@@ -283,11 +413,14 @@ type AppRequest struct {
 	ID string `json:"id" url:"id"`
 	// Display name shown in the app directory. At most 191 characters.
 	Name string `json:"name" url:"name"`
+	// Full description shown on the app's detail page.
+	Description *string `json:"description,omitempty" url:"description,omitempty"`
 	// The Maven API permissions the app's Functions get when they run, such as `read:conversations`.
 	// Defaults to none. You can request only permissions you hold yourself. A Function's token
 	// carries only the ones that act on one agent: `ask:agent`, `create:simulations`, `read:agents`,
 	// `edit:agents`, `read:organization`, and reading, editing and deleting conversations and
-	// documents.
+	// documents. The list is stored with each permission once, and a list too long for the app's
+	// token is refused with a 400.
 	RequestedPermissions []string `json:"requestedPermissions,omitempty" url:"requestedPermissions,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -295,13 +428,6 @@ type AppRequest struct {
 
 	extraProperties map[string]interface{}
 	rawJSON         json.RawMessage
-}
-
-func (a *AppRequest) GetDescription() *string {
-	if a == nil {
-		return nil
-	}
-	return a.Description
 }
 
 func (a *AppRequest) GetShortDescription() *string {
@@ -367,6 +493,13 @@ func (a *AppRequest) GetName() string {
 	return a.Name
 }
 
+func (a *AppRequest) GetDescription() *string {
+	if a == nil {
+		return nil
+	}
+	return a.Description
+}
+
 func (a *AppRequest) GetRequestedPermissions() []string {
 	if a == nil {
 		return nil
@@ -383,13 +516,6 @@ func (a *AppRequest) require(field *big.Int) {
 		a.explicitFields = big.NewInt(0)
 	}
 	a.explicitFields.Or(a.explicitFields, field)
-}
-
-// SetDescription sets the Description field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AppRequest) SetDescription(description *string) {
-	a.Description = description
-	a.require(appRequestFieldDescription)
 }
 
 // SetShortDescription sets the ShortDescription field and marks it as non-optional;
@@ -453,6 +579,13 @@ func (a *AppRequest) SetID(id string) {
 func (a *AppRequest) SetName(name string) {
 	a.Name = name
 	a.require(appRequestFieldName)
+}
+
+// SetDescription sets the Description field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (a *AppRequest) SetDescription(description *string) {
+	a.Description = description
+	a.require(appRequestFieldDescription)
 }
 
 // SetRequestedPermissions sets the RequestedPermissions field and marks it as non-optional;
@@ -632,7 +765,7 @@ type AppsSearchResponse struct {
 	// The total number of pages in the collection
 	TotalPages int `json:"totalPages" url:"totalPages"`
 	// The apps on this page, newest first unless `sortDesc` is false.
-	Apps []*AppResponse `json:"apps" url:"apps"`
+	Apps []*AppSummary `json:"apps" url:"apps"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -669,7 +802,7 @@ func (a *AppsSearchResponse) GetTotalPages() int {
 	return a.TotalPages
 }
 
-func (a *AppsSearchResponse) GetApps() []*AppResponse {
+func (a *AppsSearchResponse) GetApps() []*AppSummary {
 	if a == nil {
 		return nil
 	}
@@ -717,7 +850,7 @@ func (a *AppsSearchResponse) SetTotalPages(totalPages int) {
 
 // SetApps sets the Apps field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (a *AppsSearchResponse) SetApps(apps []*AppResponse) {
+func (a *AppsSearchResponse) SetApps(apps []*AppSummary) {
 	a.Apps = apps
 	a.require(appsSearchResponseFieldApps)
 }

@@ -54,7 +54,7 @@ type ActionPatchRequest struct {
 	// takes it; for any other action the request fails with a 400, because the app that
 	// registered the action sets this value again on every install and update.
 	UserInteractionRequired *bool `json:"userInteractionRequired,omitempty" url:"-"`
-	// The instructions given to the LLM when determining whether to execute the action.
+	// The instructions given to the LLM when determining whether to execute the action. At most 4,096 characters.
 	Instructions *string `json:"instructions,omitempty" url:"-"`
 	// Determines whether the action is sent to the LLM as part of a conversation.
 	LlmInclusionStatus *LlmInclusionStatus `json:"llmInclusionStatus,omitempty" url:"-"`
@@ -74,6 +74,10 @@ type ActionPatchRequest struct {
 	// install and update, which replaces what it set, so a action it owns can stop matching the
 	// Function. To run new code in place of such a action, create a new action owned by your app
 	// and bind that. The Function itself can belong to any app.
+	//
+	// Binding doesn't make the agent use the action. In an agent whose `migrations.charterMode`
+	// is true, the default for agents created through `agents.create`, it runs only once a live
+	// Charter lists it in `references.actionIds`, like any action.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"-"`
 	// The parameters the action collects. A bound action's parameters must match its
 	// Function version's exactly, so moving to a version that declares different
@@ -370,6 +374,10 @@ type ActionRequest struct {
 	// install and update, which replaces what it set, so a action it owns can stop matching the
 	// Function. To run new code in place of such a action, create a new action owned by your app
 	// and bind that. The Function itself can belong to any app.
+	//
+	// Binding doesn't make the agent use the action. In an agent whose `migrations.charterMode`
+	// is true, the default for agents created through `agents.create`, it runs only once a live
+	// Charter lists it in `references.actionIds`, like any action.
 	FunctionBinding *FunctionVersionBinding `json:"functionBinding,omitempty" url:"functionBinding,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted

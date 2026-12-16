@@ -375,15 +375,15 @@ func (c *Config) String() string {
 
 // Conversation created successfully. The client may start sending audio.
 var (
-	conversationReadyFieldTimestamp = big.NewInt(1 << 0)
-	conversationReadyFieldSessionID = big.NewInt(1 << 1)
+	conversationReadyFieldTimestamp      = big.NewInt(1 << 0)
+	conversationReadyFieldConversationID = big.NewInt(1 << 1)
 )
 
 type ConversationReady struct {
 	// When the server sent the event.
 	Timestamp time.Time `json:"timestamp" url:"timestamp"`
-	// The conversation ID the server created for this connection.
-	SessionID string `json:"sessionId" url:"sessionId"`
+	// The ID of the conversation this call belongs to. On a `connectVoice` call, it is the conversation you passed to `connectVoice`.
+	ConversationID string `json:"conversationId" url:"conversationId"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -400,11 +400,11 @@ func (c *ConversationReady) GetTimestamp() time.Time {
 	return c.Timestamp
 }
 
-func (c *ConversationReady) GetSessionID() string {
+func (c *ConversationReady) GetConversationID() string {
 	if c == nil {
 		return ""
 	}
-	return c.SessionID
+	return c.ConversationID
 }
 
 func (c *ConversationReady) Type() string {
@@ -429,11 +429,11 @@ func (c *ConversationReady) SetTimestamp(timestamp time.Time) {
 	c.require(conversationReadyFieldTimestamp)
 }
 
-// SetSessionID sets the SessionID field and marks it as non-optional;
+// SetConversationID sets the ConversationID field and marks it as non-optional;
 // this prevents an empty or null value for this field from being omitted during serialization.
-func (c *ConversationReady) SetSessionID(sessionID string) {
-	c.SessionID = sessionID
-	c.require(conversationReadyFieldSessionID)
+func (c *ConversationReady) SetConversationID(conversationID string) {
+	c.ConversationID = conversationID
+	c.require(conversationReadyFieldConversationID)
 }
 
 func (c *ConversationReady) UnmarshalJSON(data []byte) error {
@@ -490,7 +490,8 @@ func (c *ConversationReady) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
-// Error occurred during conversation
+// An error during the conversation. An `error` does not end the call by itself: when the call cannot
+// go on, the server ends it and closes the connection.
 var (
 	errorFieldTimestamp = big.NewInt(1 << 0)
 	errorFieldMessage   = big.NewInt(1 << 1)
@@ -500,12 +501,13 @@ var (
 type Error struct {
 	// When the server sent the event.
 	Timestamp time.Time `json:"timestamp" url:"timestamp"`
-	Message   string    `json:"message" url:"message"`
+	// A description for logs. Its text can change, so use `code`, not `message`, in your code.
+	Message string `json:"message" url:"message"`
 	// One of:
 	// - `invalid_message`: the server could not parse a client message, or its `type` is unknown.
 	// - `invalid_configuration`: `outputFormat` differs from `inputFormat`.
 	// - `invalid_audio_format`: the format is not `PCM_8000` or `MULAW_8000`.
-	// - `initialization_error`: the connection failed before the conversation started, including authentication and rate-limit failures.
+	// - `initialization_error`: the connection failed before the conversation started, including authentication and rate-limit failures. When the server refused the connection (too many connections from one address, or a token that does not authenticate), it then closes the WebSocket with code `1008`.
 	// - `internal_error`: the voice model reported an error during the conversation.
 	Code string `json:"code" url:"code"`
 

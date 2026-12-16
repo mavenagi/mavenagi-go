@@ -228,6 +228,695 @@ func (d *DirectoryAppsSearchRequest) String() string {
 }
 
 var (
+	directoryFunctionFieldFunctionID         = big.NewInt(1 << 0)
+	directoryFunctionFieldFunctionType       = big.NewInt(1 << 1)
+	directoryFunctionFieldInstalled          = big.NewInt(1 << 2)
+	directoryFunctionFieldPublishedVersionID = big.NewInt(1 << 3)
+	directoryFunctionFieldVersion            = big.NewInt(1 << 4)
+)
+
+type DirectoryFunction struct {
+	// The ID of the Function. `appId` is the app that owns it.
+	FunctionID *EntityIDWithoutAgent `json:"functionId" url:"functionId"`
+	// What the Function is written to run as. Absent only on a Function created before Function types existed.
+	FunctionType *FunctionType `json:"functionType,omitempty" url:"functionType,omitempty"`
+	// Whether the Function's app is installed on the agent.
+	Installed AppInstalled `json:"installed" url:"installed"`
+	// The ID of the Function's published version.
+	PublishedVersionID *EntityIDWithoutAgent `json:"publishedVersionId" url:"publishedVersionId"`
+	// The published version (`publishedVersionId`), with its parameters and code.
+	Version *FunctionVersionResponse `json:"version" url:"version"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DirectoryFunction) GetFunctionID() *EntityIDWithoutAgent {
+	if d == nil {
+		return nil
+	}
+	return d.FunctionID
+}
+
+func (d *DirectoryFunction) GetFunctionType() *FunctionType {
+	if d == nil {
+		return nil
+	}
+	return d.FunctionType
+}
+
+func (d *DirectoryFunction) GetInstalled() AppInstalled {
+	if d == nil {
+		return ""
+	}
+	return d.Installed
+}
+
+func (d *DirectoryFunction) GetPublishedVersionID() *EntityIDWithoutAgent {
+	if d == nil {
+		return nil
+	}
+	return d.PublishedVersionID
+}
+
+func (d *DirectoryFunction) GetVersion() *FunctionVersionResponse {
+	if d == nil {
+		return nil
+	}
+	return d.Version
+}
+
+func (d *DirectoryFunction) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DirectoryFunction) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetFunctionID sets the FunctionID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunction) SetFunctionID(functionID *EntityIDWithoutAgent) {
+	d.FunctionID = functionID
+	d.require(directoryFunctionFieldFunctionID)
+}
+
+// SetFunctionType sets the FunctionType field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunction) SetFunctionType(functionType *FunctionType) {
+	d.FunctionType = functionType
+	d.require(directoryFunctionFieldFunctionType)
+}
+
+// SetInstalled sets the Installed field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunction) SetInstalled(installed AppInstalled) {
+	d.Installed = installed
+	d.require(directoryFunctionFieldInstalled)
+}
+
+// SetPublishedVersionID sets the PublishedVersionID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunction) SetPublishedVersionID(publishedVersionID *EntityIDWithoutAgent) {
+	d.PublishedVersionID = publishedVersionID
+	d.require(directoryFunctionFieldPublishedVersionID)
+}
+
+// SetVersion sets the Version field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunction) SetVersion(version *FunctionVersionResponse) {
+	d.Version = version
+	d.require(directoryFunctionFieldVersion)
+}
+
+func (d *DirectoryFunction) UnmarshalJSON(data []byte) error {
+	type unmarshaler DirectoryFunction
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DirectoryFunction(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DirectoryFunction) MarshalJSON() ([]byte, error) {
+	type embed DirectoryFunction
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DirectoryFunction) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
+// A Function that an action on the agent can bind, without its code or parameters.
+var (
+	directoryFunctionSummaryFieldFunctionID         = big.NewInt(1 << 0)
+	directoryFunctionSummaryFieldFunctionType       = big.NewInt(1 << 1)
+	directoryFunctionSummaryFieldInstalled          = big.NewInt(1 << 2)
+	directoryFunctionSummaryFieldPublishedVersionID = big.NewInt(1 << 3)
+)
+
+type DirectoryFunctionSummary struct {
+	// The ID of the Function. `appId` is the app that owns it.
+	FunctionID *EntityIDWithoutAgent `json:"functionId" url:"functionId"`
+	// What the Function is written to run as. Absent only on a Function created before Function types existed.
+	FunctionType *FunctionType `json:"functionType,omitempty" url:"functionType,omitempty"`
+	// Whether the Function's app is installed on the agent.
+	Installed AppInstalled `json:"installed" url:"installed"`
+	// The ID of the Function's published version.
+	PublishedVersionID *EntityIDWithoutAgent `json:"publishedVersionId" url:"publishedVersionId"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DirectoryFunctionSummary) GetFunctionID() *EntityIDWithoutAgent {
+	if d == nil {
+		return nil
+	}
+	return d.FunctionID
+}
+
+func (d *DirectoryFunctionSummary) GetFunctionType() *FunctionType {
+	if d == nil {
+		return nil
+	}
+	return d.FunctionType
+}
+
+func (d *DirectoryFunctionSummary) GetInstalled() AppInstalled {
+	if d == nil {
+		return ""
+	}
+	return d.Installed
+}
+
+func (d *DirectoryFunctionSummary) GetPublishedVersionID() *EntityIDWithoutAgent {
+	if d == nil {
+		return nil
+	}
+	return d.PublishedVersionID
+}
+
+func (d *DirectoryFunctionSummary) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DirectoryFunctionSummary) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetFunctionID sets the FunctionID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionSummary) SetFunctionID(functionID *EntityIDWithoutAgent) {
+	d.FunctionID = functionID
+	d.require(directoryFunctionSummaryFieldFunctionID)
+}
+
+// SetFunctionType sets the FunctionType field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionSummary) SetFunctionType(functionType *FunctionType) {
+	d.FunctionType = functionType
+	d.require(directoryFunctionSummaryFieldFunctionType)
+}
+
+// SetInstalled sets the Installed field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionSummary) SetInstalled(installed AppInstalled) {
+	d.Installed = installed
+	d.require(directoryFunctionSummaryFieldInstalled)
+}
+
+// SetPublishedVersionID sets the PublishedVersionID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionSummary) SetPublishedVersionID(publishedVersionID *EntityIDWithoutAgent) {
+	d.PublishedVersionID = publishedVersionID
+	d.require(directoryFunctionSummaryFieldPublishedVersionID)
+}
+
+func (d *DirectoryFunctionSummary) UnmarshalJSON(data []byte) error {
+	type unmarshaler DirectoryFunctionSummary
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DirectoryFunctionSummary(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DirectoryFunctionSummary) MarshalJSON() ([]byte, error) {
+	type embed DirectoryFunctionSummary
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DirectoryFunctionSummary) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
+// Narrows the Functions a directory Function search returns. Fields combine with AND, and list
+// fields match any of their values.
+var (
+	directoryFunctionsFilterFieldSearch        = big.NewInt(1 << 0)
+	directoryFunctionsFilterFieldAppIDs        = big.NewInt(1 << 1)
+	directoryFunctionsFilterFieldFunctionTypes = big.NewInt(1 << 2)
+	directoryFunctionsFilterFieldInstalled     = big.NewInt(1 << 3)
+)
+
+type DirectoryFunctionsFilter struct {
+	// Matches part of the Function's ID (`functionId.referenceId`), case-insensitive. Functions have no name or description to search.
+	Search *string `json:"search,omitempty" url:"search,omitempty"`
+	// Only return Functions of these apps.
+	AppIDs []string `json:"appIds,omitempty" url:"appIds,omitempty"`
+	// Only return Functions of these types. A Function created before function types existed has
+	// no `functionType` and matches none of them.
+	FunctionTypes []FunctionType `json:"functionTypes,omitempty" url:"functionTypes,omitempty"`
+	// Only return Functions of apps that are installed on the agent, or only those of apps that
+	// are not. Omit to return both.
+	Installed *AppInstalled `json:"installed,omitempty" url:"installed,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DirectoryFunctionsFilter) GetSearch() *string {
+	if d == nil {
+		return nil
+	}
+	return d.Search
+}
+
+func (d *DirectoryFunctionsFilter) GetAppIDs() []string {
+	if d == nil {
+		return nil
+	}
+	return d.AppIDs
+}
+
+func (d *DirectoryFunctionsFilter) GetFunctionTypes() []FunctionType {
+	if d == nil {
+		return nil
+	}
+	return d.FunctionTypes
+}
+
+func (d *DirectoryFunctionsFilter) GetInstalled() *AppInstalled {
+	if d == nil {
+		return nil
+	}
+	return d.Installed
+}
+
+func (d *DirectoryFunctionsFilter) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DirectoryFunctionsFilter) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetSearch sets the Search field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsFilter) SetSearch(search *string) {
+	d.Search = search
+	d.require(directoryFunctionsFilterFieldSearch)
+}
+
+// SetAppIDs sets the AppIDs field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsFilter) SetAppIDs(appIDs []string) {
+	d.AppIDs = appIDs
+	d.require(directoryFunctionsFilterFieldAppIDs)
+}
+
+// SetFunctionTypes sets the FunctionTypes field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsFilter) SetFunctionTypes(functionTypes []FunctionType) {
+	d.FunctionTypes = functionTypes
+	d.require(directoryFunctionsFilterFieldFunctionTypes)
+}
+
+// SetInstalled sets the Installed field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsFilter) SetInstalled(installed *AppInstalled) {
+	d.Installed = installed
+	d.require(directoryFunctionsFilterFieldInstalled)
+}
+
+func (d *DirectoryFunctionsFilter) UnmarshalJSON(data []byte) error {
+	type unmarshaler DirectoryFunctionsFilter
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DirectoryFunctionsFilter(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DirectoryFunctionsFilter) MarshalJSON() ([]byte, error) {
+	type embed DirectoryFunctionsFilter
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DirectoryFunctionsFilter) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
+var (
+	directoryFunctionsSearchRequestFieldPage     = big.NewInt(1 << 0)
+	directoryFunctionsSearchRequestFieldSize     = big.NewInt(1 << 1)
+	directoryFunctionsSearchRequestFieldSortDesc = big.NewInt(1 << 2)
+	directoryFunctionsSearchRequestFieldFilter   = big.NewInt(1 << 3)
+)
+
+type DirectoryFunctionsSearchRequest struct {
+	// Page number to return, defaults to 0
+	Page *int `json:"page,omitempty" url:"page,omitempty"`
+	// The size of the page to return, defaults to 20. Max 1000.
+	Size *int `json:"size,omitempty" url:"size,omitempty"`
+	// Whether to sort descending, defaults to true
+	SortDesc *bool `json:"sortDesc,omitempty" url:"sortDesc,omitempty"`
+	// Narrows the results. Omit to search every Function available to the agent.
+	Filter *DirectoryFunctionsFilter `json:"filter,omitempty" url:"filter,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DirectoryFunctionsSearchRequest) GetPage() *int {
+	if d == nil {
+		return nil
+	}
+	return d.Page
+}
+
+func (d *DirectoryFunctionsSearchRequest) GetSize() *int {
+	if d == nil {
+		return nil
+	}
+	return d.Size
+}
+
+func (d *DirectoryFunctionsSearchRequest) GetSortDesc() *bool {
+	if d == nil {
+		return nil
+	}
+	return d.SortDesc
+}
+
+func (d *DirectoryFunctionsSearchRequest) GetFilter() *DirectoryFunctionsFilter {
+	if d == nil {
+		return nil
+	}
+	return d.Filter
+}
+
+func (d *DirectoryFunctionsSearchRequest) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DirectoryFunctionsSearchRequest) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetPage sets the Page field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchRequest) SetPage(page *int) {
+	d.Page = page
+	d.require(directoryFunctionsSearchRequestFieldPage)
+}
+
+// SetSize sets the Size field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchRequest) SetSize(size *int) {
+	d.Size = size
+	d.require(directoryFunctionsSearchRequestFieldSize)
+}
+
+// SetSortDesc sets the SortDesc field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchRequest) SetSortDesc(sortDesc *bool) {
+	d.SortDesc = sortDesc
+	d.require(directoryFunctionsSearchRequestFieldSortDesc)
+}
+
+// SetFilter sets the Filter field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchRequest) SetFilter(filter *DirectoryFunctionsFilter) {
+	d.Filter = filter
+	d.require(directoryFunctionsSearchRequestFieldFilter)
+}
+
+func (d *DirectoryFunctionsSearchRequest) UnmarshalJSON(data []byte) error {
+	type unmarshaler DirectoryFunctionsSearchRequest
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DirectoryFunctionsSearchRequest(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DirectoryFunctionsSearchRequest) MarshalJSON() ([]byte, error) {
+	type embed DirectoryFunctionsSearchRequest
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DirectoryFunctionsSearchRequest) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
+var (
+	directoryFunctionsSearchResponseFieldNumber        = big.NewInt(1 << 0)
+	directoryFunctionsSearchResponseFieldSize          = big.NewInt(1 << 1)
+	directoryFunctionsSearchResponseFieldTotalElements = big.NewInt(1 << 2)
+	directoryFunctionsSearchResponseFieldTotalPages    = big.NewInt(1 << 3)
+	directoryFunctionsSearchResponseFieldFunctions     = big.NewInt(1 << 4)
+)
+
+type DirectoryFunctionsSearchResponse struct {
+	// The page being returned, starts at 0
+	Number int `json:"number" url:"number"`
+	// The number of elements in this page
+	Size int `json:"size" url:"size"`
+	// The total number of elements in the collection
+	TotalElements int64 `json:"totalElements" url:"totalElements"`
+	// The total number of pages in the collection
+	TotalPages int `json:"totalPages" url:"totalPages"`
+	// The Functions on this page.
+	Functions []*DirectoryFunctionSummary `json:"functions" url:"functions"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (d *DirectoryFunctionsSearchResponse) GetNumber() int {
+	if d == nil {
+		return 0
+	}
+	return d.Number
+}
+
+func (d *DirectoryFunctionsSearchResponse) GetSize() int {
+	if d == nil {
+		return 0
+	}
+	return d.Size
+}
+
+func (d *DirectoryFunctionsSearchResponse) GetTotalElements() int64 {
+	if d == nil {
+		return 0
+	}
+	return d.TotalElements
+}
+
+func (d *DirectoryFunctionsSearchResponse) GetTotalPages() int {
+	if d == nil {
+		return 0
+	}
+	return d.TotalPages
+}
+
+func (d *DirectoryFunctionsSearchResponse) GetFunctions() []*DirectoryFunctionSummary {
+	if d == nil {
+		return nil
+	}
+	return d.Functions
+}
+
+func (d *DirectoryFunctionsSearchResponse) GetExtraProperties() map[string]interface{} {
+	return d.extraProperties
+}
+
+func (d *DirectoryFunctionsSearchResponse) require(field *big.Int) {
+	if d.explicitFields == nil {
+		d.explicitFields = big.NewInt(0)
+	}
+	d.explicitFields.Or(d.explicitFields, field)
+}
+
+// SetNumber sets the Number field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchResponse) SetNumber(number int) {
+	d.Number = number
+	d.require(directoryFunctionsSearchResponseFieldNumber)
+}
+
+// SetSize sets the Size field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchResponse) SetSize(size int) {
+	d.Size = size
+	d.require(directoryFunctionsSearchResponseFieldSize)
+}
+
+// SetTotalElements sets the TotalElements field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchResponse) SetTotalElements(totalElements int64) {
+	d.TotalElements = totalElements
+	d.require(directoryFunctionsSearchResponseFieldTotalElements)
+}
+
+// SetTotalPages sets the TotalPages field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchResponse) SetTotalPages(totalPages int) {
+	d.TotalPages = totalPages
+	d.require(directoryFunctionsSearchResponseFieldTotalPages)
+}
+
+// SetFunctions sets the Functions field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (d *DirectoryFunctionsSearchResponse) SetFunctions(functions []*DirectoryFunctionSummary) {
+	d.Functions = functions
+	d.require(directoryFunctionsSearchResponseFieldFunctions)
+}
+
+func (d *DirectoryFunctionsSearchResponse) UnmarshalJSON(data []byte) error {
+	type unmarshaler DirectoryFunctionsSearchResponse
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*d = DirectoryFunctionsSearchResponse(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *d)
+	if err != nil {
+		return err
+	}
+	d.extraProperties = extraProperties
+	d.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (d *DirectoryFunctionsSearchResponse) MarshalJSON() ([]byte, error) {
+	type embed DirectoryFunctionsSearchResponse
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*d),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, d.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (d *DirectoryFunctionsSearchResponse) String() string {
+	if len(d.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(d.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(d); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", d)
+}
+
+var (
 	getDirectoryAppSettingDownloadURLResponseFieldDownloadURL = big.NewInt(1 << 0)
 )
 
@@ -432,9 +1121,10 @@ type InstallDirectoryAppRequest struct {
 	// a `complexarray` each item's fields are. Sending an empty object installs an app with no
 	// required settings.
 	//
-	// Sensitive entries are returned redacted by `get`, and sending one back unchanged here is a
-	// no-op that keeps the stored value, so a settings object can be read, edited and written
-	// back whole. See `MarketplaceAppDetail.settings` for what is redacted and how.
+	// `get` returns each secret entry as a secret reference (a new one on every read), not the
+	// secret. Sending a reference back unchanged here keeps the stored secret, so a settings
+	// object can be read, edited and written back whole. See `MarketplaceAppDetail.settings` for
+	// what each entry returns.
 	//
 	// The value's JSON type follows the entry's `type`:
 	//

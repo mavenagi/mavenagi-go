@@ -31,7 +31,7 @@ type AgentVariantCommitRequest struct {
 	Title string `json:"title" url:"-"`
 	// The new variant's description, e.g. release notes. Omit for none.
 	Description *string `json:"description,omitempty" url:"-"`
-	// Whether to clear the source's working set. Defaults to true. Set false to commit a clean copy, e.g. for a simulator, while the user keeps editing the source.
+	// Whether to clear the source's working set. Defaults to true. Set false to commit a clean copy, e.g. for a simulator, while the user keeps editing the source. This adds a variant, so archive the copy when its test is complete.
 	ClearWorkingSet *bool `json:"clearWorkingSet,omitempty" url:"-"`
 	// Whether to archive the source in the same transaction, so the new variant replaces it. Defaults to false. Rejected with reason `CANNOT_ARCHIVE_LIVE_VARIANT` if the source has live traffic. Can't be combined with `clearWorkingSet: false` (a 400), since the kept edits would be left on an archived variant.
 	ArchiveSource *bool `json:"archiveSource,omitempty" url:"-"`
@@ -366,7 +366,7 @@ type PatchAgentVariantRequest struct {
 	Title *string `json:"title,omitempty" url:"-"`
 	// An optional description for the agent variant. Can be set to null to remove.
 	Description *string `json:"description,omitempty" url:"-"`
-	// The new status of the agent variant, ACTIVE or INACTIVE. DELETED is rejected; use delete instead.
+	// The new status of the agent variant, ACTIVE or INACTIVE. INACTIVE archives the variant ("Archived" in Agent Designer), and ACTIVE unarchives it. A variant with live traffic can't be archived (reason `CANNOT_ARCHIVE_LIVE_VARIANT`), so move its traffic first. DELETED is rejected; use delete instead.
 	Status *AgentVariantStatus `json:"status,omitempty" url:"-"`
 	// The App ID of the agent variant field to patch. If not provided, the ID of the calling app will be used.
 	AppID *string `json:"appId,omitempty" url:"-"`

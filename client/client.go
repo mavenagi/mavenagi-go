@@ -24,6 +24,7 @@ import (
 	intelligentfields "github.com/mavenagi/mavenagi-go/intelligentfields"
 	internal "github.com/mavenagi/mavenagi-go/internal"
 	knowledge "github.com/mavenagi/mavenagi-go/knowledge"
+	magi "github.com/mavenagi/mavenagi-go/magi"
 	option "github.com/mavenagi/mavenagi-go/option"
 	organizations "github.com/mavenagi/mavenagi-go/organizations"
 	scenarios "github.com/mavenagi/mavenagi-go/scenarios"
@@ -55,6 +56,7 @@ type MavenAGI struct {
 	Integrations         *integrations.Client
 	IntelligentFields    *intelligentfields.Client
 	Knowledge            *knowledge.Client
+	Magi                 *magi.Client
 	Organizations        *organizations.Client
 	Scenarios            *scenarios.Client
 	Segments             *segments.Client
@@ -99,6 +101,7 @@ func NewMavenAGI(opts ...option.RequestOption) *MavenAGI {
 		Integrations:         integrations.NewClient(options),
 		IntelligentFields:    intelligentfields.NewClient(options),
 		Knowledge:            knowledge.NewClient(options),
+		Magi:                 magi.NewClient(options),
 		Organizations:        organizations.NewClient(options),
 		Scenarios:            scenarios.NewClient(options),
 		Segments:             segments.NewClient(options),

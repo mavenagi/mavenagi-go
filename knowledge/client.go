@@ -118,6 +118,9 @@ func (c *Client) GetKnowledgeBase(
 // Knowledge bases refresh on a schedule determined by the `refreshFrequency` field.
 // They can also be refreshed on demand by calling this endpoint.
 //
+// If the latest version of the knowledge base is still pending or in progress, the request
+// fails with a 409 Conflict. Wait for that version to finish, or cancel it first.
+//
 // <Note>**Required permission:** `edit:agents`</Note>
 func (c *Client) RefreshKnowledgeBase(
 	ctx context.Context,
