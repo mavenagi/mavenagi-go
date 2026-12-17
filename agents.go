@@ -1953,7 +1953,7 @@ type VoiceSpeed string
 const (
 	// Slower than the voice model's normal speed.
 	VoiceSpeedSlower VoiceSpeed = "SLOWER"
-	// The voice model's normal speed.
+	// The voice model's normal speed. Shown in Agent Designer as "Natural".
 	VoiceSpeedNormal VoiceSpeed = "NORMAL"
 	// Faster than the voice model's normal speed.
 	VoiceSpeedFaster VoiceSpeed = "FASTER"
@@ -1980,21 +1980,21 @@ func (v VoiceSpeed) Ptr() *VoiceSpeed {
 type VoiceStyle string
 
 const (
-	// An upbeat, energetic feminine voice.
+	// An upbeat, energetic voice.
 	VoiceStyleBright VoiceStyle = "BRIGHT"
-	// A warm, welcoming feminine voice.
+	// A warm, welcoming voice.
 	VoiceStyleWarm VoiceStyle = "WARM"
-	// A soft, calm feminine voice.
+	// A soft, calm voice.
 	VoiceStyleCalm VoiceStyle = "CALM"
-	// A clear, professional feminine voice.
+	// A clear, professional voice.
 	VoiceStyleClear VoiceStyle = "CLEAR"
-	// A friendly, approachable masculine voice.
+	// A friendly, approachable voice.
 	VoiceStyleFriendly VoiceStyle = "FRIENDLY"
-	// An even, measured masculine voice.
+	// An even, measured voice.
 	VoiceStyleSteady VoiceStyle = "STEADY"
-	// A low, resonant masculine voice.
+	// A low, resonant voice.
 	VoiceStyleDeep VoiceStyle = "DEEP"
-	// A relaxed, easygoing masculine voice.
+	// A relaxed, easygoing voice.
 	VoiceStyleCasual VoiceStyle = "CASUAL"
 )
 

@@ -20073,6 +20073,10 @@ func (i InboxItemType) Ptr() *InboxItemType {
 // A conversation as returned by the `initialize` endpoint. Extends the shared
 // ConversationResponse with the Conversation Kickoff result, which is only available at
 // initialization time.
+//
+// `analysis` is always empty here, `summary` is not filled in, and `relatedEntities` lists no
+// conversations spawned from this one, even when the conversation already exists. Use
+// `getConversation` to read them.
 var (
 	initializeConversationResponseFieldResponseConfig             = big.NewInt(1 << 0)
 	initializeConversationResponseFieldSubject                    = big.NewInt(1 << 1)
