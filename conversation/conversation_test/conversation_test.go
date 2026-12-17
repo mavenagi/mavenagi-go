@@ -329,6 +329,32 @@ func TestConversationAskStreamWithWireMock(
 	VerifyRequestCount(t, "POST", "/v1/conversations/conversation-0/ask_stream", nil, 1)
 }
 
+func TestConversationConnectVoiceWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.ConnectVoiceRequest{
+		Protocol: mavenagigo.VoiceProtocolWebrtc,
+		UserID: &mavenagigo.EntityIDBase{
+			ReferenceID: "x",
+		},
+	}
+	_, invocationErr := client.Conversation.ConnectVoice(
+		context.TODO(),
+		"conversationId",
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/conversations/conversationId/voice/connect", nil, 1)
+}
+
 func TestConversationCategorizeWithWireMock(
 	t *testing.T,
 ) {

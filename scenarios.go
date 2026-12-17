@@ -206,13 +206,14 @@ type ScenarioPatchRequest struct {
 	//
 	// The app that runs the suite decides how it judges the result. In a suite with
 	// `appId` `magi`, a model reads `behavior`, `expectedOutcome` and the conversation,
-	// with each action the agent ran, its parameters, and its result or error. It
-	// gives one pass or fail with a short reason. Wording and tone don't count;
-	// missing, wrong or contradicting facts and actions do. It can check that an
-	// action ran or didn't run, and what the action returned. It can't see which
-	// charters matched, intelligent field values, conversation metadata, or the
-	// connected system itself, so write what the agent must say, ask, confirm or
-	// refuse, and which actions must or must not run. Without `expectedOutcome`, the
+	// with each action the agent ran, its parameters, its result or error and whether
+	// a mock answered it, the charters that matched, and the knowledge the agent
+	// cited. It gives one pass or fail with a short reason. Wording and tone don't
+	// count; missing, wrong or contradicting facts and actions do. It can check that
+	// an action ran or didn't run, and what the action returned. It can't see
+	// intelligent field values, conversation metadata, or the connected system itself,
+	// so write what the agent must say, ask, confirm or refuse, and which actions must
+	// or must not run. Without `expectedOutcome`, the
 	// result passes when the agent handled the user well.
 	ExpectedOutcome *string `json:"expectedOutcome,omitempty" url:"-"`
 	// The owning app's setup for the scenario, at most 64 KB as JSON. Replaces the
@@ -951,6 +952,7 @@ var (
 	scenarioConversationSetupFieldEvaluateWithCharters  = big.NewInt(1 << 3)
 	scenarioConversationSetupFieldActionMocks           = big.NewInt(1 << 4)
 	scenarioConversationSetupFieldDefaultActionBehavior = big.NewInt(1 << 5)
+	scenarioConversationSetupFieldConversationMode      = big.NewInt(1 << 6)
 )
 
 type ScenarioConversationSetup struct {
@@ -983,6 +985,11 @@ type ScenarioConversationSetup struct {
 	// simulation from calling any action's app that `actionMocks` doesn't name with `callApp`;
 	// its templates are rendered over the parameters of whichever action was called.
 	DefaultActionBehavior *SimulationActionBehavior `json:"defaultActionBehavior,omitempty" url:"defaultActionBehavior,omitempty"`
+	// Whether the suite's scenarios run as voice or text conversations. `TEXT` when not set.
+	//
+	// In development: Maven stores this value, but scenario runs don't use it yet. A scenario's
+	// user calls the agent when the scenario's behavior says to call, and types otherwise.
+	ConversationMode *ConversationMode `json:"conversationMode,omitempty" url:"conversationMode,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1031,6 +1038,13 @@ func (s *ScenarioConversationSetup) GetDefaultActionBehavior() *SimulationAction
 		return nil
 	}
 	return s.DefaultActionBehavior
+}
+
+func (s *ScenarioConversationSetup) GetConversationMode() *ConversationMode {
+	if s == nil {
+		return nil
+	}
+	return s.ConversationMode
 }
 
 func (s *ScenarioConversationSetup) GetExtraProperties() map[string]interface{} {
@@ -1084,6 +1098,13 @@ func (s *ScenarioConversationSetup) SetActionMocks(actionMocks []*SimulationActi
 func (s *ScenarioConversationSetup) SetDefaultActionBehavior(defaultActionBehavior *SimulationActionBehavior) {
 	s.DefaultActionBehavior = defaultActionBehavior
 	s.require(scenarioConversationSetupFieldDefaultActionBehavior)
+}
+
+// SetConversationMode sets the ConversationMode field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (s *ScenarioConversationSetup) SetConversationMode(conversationMode *ConversationMode) {
+	s.ConversationMode = conversationMode
+	s.require(scenarioConversationSetupFieldConversationMode)
 }
 
 func (s *ScenarioConversationSetup) UnmarshalJSON(data []byte) error {

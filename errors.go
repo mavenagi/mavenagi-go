@@ -129,3 +129,55 @@ func (t *TooManyRequestsError) MarshalJSON() ([]byte, error) {
 func (t *TooManyRequestsError) Unwrap() error {
 	return t.APIError
 }
+
+// The organization's SCIM provisioning is not in a state that allows this: it already has a connection
+// (use `rotateToken` for a new token), an earlier connection is still being turned off (try again shortly), or
+// the organization's SSO has not verified a domain yet.
+type SCIMProvisioningConflictError struct {
+	*core.APIError
+	Body *ErrorMessage
+}
+
+func (s *SCIMProvisioningConflictError) UnmarshalJSON(data []byte) error {
+	var body *ErrorMessage
+	if err := json.Unmarshal(data, &body); err != nil {
+		return err
+	}
+	s.StatusCode = 409
+	s.Body = body
+	return nil
+}
+
+func (s *SCIMProvisioningConflictError) MarshalJSON() ([]byte, error) {
+	return json.Marshal(s.Body)
+}
+
+func (s *SCIMProvisioningConflictError) Unwrap() error {
+	return s.APIError
+}
+
+// Some removals from the directory could not be applied yet, such as one held for the organization's last `OWNER`
+// or `ADMIN`, so SCIM provisioning stays on. Try again shortly, or once someone else is an `OWNER` or
+// `ADMIN`.
+type SCIMRemovalsPendingError struct {
+	*core.APIError
+	Body *ErrorMessage
+}
+
+func (s *SCIMRemovalsPendingError) UnmarshalJSON(data []byte) error {
+	var body *ErrorMessage
+	if err := json.Unmarshal(data, &body); err != nil {
+		return err
+	}
+	s.StatusCode = 409
+	s.Body = body
+	return nil
+}
+
+func (s *SCIMRemovalsPendingError) MarshalJSON() ([]byte, error) {
+	return json.Marshal(s.Body)
+}
+
+func (s *SCIMRemovalsPendingError) Unwrap() error {
+	return s.APIError
+}

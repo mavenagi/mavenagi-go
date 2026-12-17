@@ -1714,7 +1714,8 @@ func (v VoiceCallRecording) Ptr() *VoiceCallRecording {
 
 // How an agent sounds on voice calls. Each setting works the same on every voice model Maven uses, so the agent sounds the same if Maven moves its calls to a different model.
 //
-// In development: Maven records these settings, but voice calls don't use them yet.
+// In development: calls connected with `connectVoice` use `style` and `speed`. Other voice calls
+// keep the voice that their voice app sets.
 var (
 	voiceSettingsFieldStyle     = big.NewInt(1 << 0)
 	voiceSettingsFieldSpeed     = big.NewInt(1 << 1)

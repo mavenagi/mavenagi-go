@@ -1833,6 +1833,224 @@ func (c *CategorizationResponse) String() string {
 	return fmt.Sprintf("%#v", c)
 }
 
+var (
+	connectVoiceRequestFieldProtocol = big.NewInt(1 << 0)
+	connectVoiceRequestFieldUserID   = big.NewInt(1 << 1)
+)
+
+type ConnectVoiceRequest struct {
+	// The protocol the client uses to carry the call's audio.
+	Protocol VoiceProtocol `json:"protocol" url:"protocol"`
+	// The user who is calling, as `ask` takes it: a user of the calling app, or with a person's own
+	// token, the person. Maven attributes the caller's turns to this user.
+	UserID *EntityIDBase `json:"userId" url:"userId"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *ConnectVoiceRequest) GetProtocol() VoiceProtocol {
+	if c == nil {
+		return ""
+	}
+	return c.Protocol
+}
+
+func (c *ConnectVoiceRequest) GetUserID() *EntityIDBase {
+	if c == nil {
+		return nil
+	}
+	return c.UserID
+}
+
+func (c *ConnectVoiceRequest) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *ConnectVoiceRequest) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetProtocol sets the Protocol field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConnectVoiceRequest) SetProtocol(protocol VoiceProtocol) {
+	c.Protocol = protocol
+	c.require(connectVoiceRequestFieldProtocol)
+}
+
+// SetUserID sets the UserID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConnectVoiceRequest) SetUserID(userID *EntityIDBase) {
+	c.UserID = userID
+	c.require(connectVoiceRequestFieldUserID)
+}
+
+func (c *ConnectVoiceRequest) UnmarshalJSON(data []byte) error {
+	type unmarshaler ConnectVoiceRequest
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*c = ConnectVoiceRequest(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *c)
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *ConnectVoiceRequest) MarshalJSON() ([]byte, error) {
+	type embed ConnectVoiceRequest
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*c),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *ConnectVoiceRequest) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
+var (
+	connectVoiceResponseFieldToken      = big.NewInt(1 << 0)
+	connectVoiceResponseFieldConnectURL = big.NewInt(1 << 1)
+	connectVoiceResponseFieldExpiresAt  = big.NewInt(1 << 2)
+)
+
+type ConnectVoiceResponse struct {
+	// The credential for one call. Send it as `protocol` requires.
+	Token string `json:"token" url:"token"`
+	// Where the client connects. Its form depends on `protocol`.
+	ConnectURL string `json:"connectUrl" url:"connectUrl"`
+	// The deadline to connect. A call that is already connected keeps going after it.
+	ExpiresAt time.Time `json:"expiresAt" url:"expiresAt"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *ConnectVoiceResponse) GetToken() string {
+	if c == nil {
+		return ""
+	}
+	return c.Token
+}
+
+func (c *ConnectVoiceResponse) GetConnectURL() string {
+	if c == nil {
+		return ""
+	}
+	return c.ConnectURL
+}
+
+func (c *ConnectVoiceResponse) GetExpiresAt() time.Time {
+	if c == nil {
+		return time.Time{}
+	}
+	return c.ExpiresAt
+}
+
+func (c *ConnectVoiceResponse) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *ConnectVoiceResponse) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetToken sets the Token field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConnectVoiceResponse) SetToken(token string) {
+	c.Token = token
+	c.require(connectVoiceResponseFieldToken)
+}
+
+// SetConnectURL sets the ConnectURL field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConnectVoiceResponse) SetConnectURL(connectURL string) {
+	c.ConnectURL = connectURL
+	c.require(connectVoiceResponseFieldConnectURL)
+}
+
+// SetExpiresAt sets the ExpiresAt field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ConnectVoiceResponse) SetExpiresAt(expiresAt time.Time) {
+	c.ExpiresAt = expiresAt
+	c.require(connectVoiceResponseFieldExpiresAt)
+}
+
+func (c *ConnectVoiceResponse) UnmarshalJSON(data []byte) error {
+	type embed ConnectVoiceResponse
+	var unmarshaler = struct {
+		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	*c = ConnectVoiceResponse(unmarshaler.embed)
+	c.ExpiresAt = unmarshaler.ExpiresAt.Time()
+	extraProperties, err := internal.ExtractExtraProperties(data, *c)
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *ConnectVoiceResponse) MarshalJSON() ([]byte, error) {
+	type embed ConnectVoiceResponse
+	var marshaler = struct {
+		embed
+		ExpiresAt *internal.DateTime `json:"expiresAt"`
+	}{
+		embed:     embed(*c),
+		ExpiresAt: internal.NewDateTime(c.ExpiresAt),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *ConnectVoiceResponse) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
 type ConversationField string
 
 const (
@@ -5621,4 +5839,33 @@ func (u *UpdateMetadataRequest) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", u)
+}
+
+// How a voice call carries its audio.
+type VoiceProtocol string
+
+const (
+	// WebRTC, signaled with WHIP. For browsers.
+	VoiceProtocolWebrtc VoiceProtocol = "WEBRTC"
+	// Audio in JSON messages over a WebSocket. For servers and browsers.
+	VoiceProtocolWebsocket VoiceProtocol = "WEBSOCKET"
+	// A SIP call with RTP audio. For telephony.
+	VoiceProtocolSip VoiceProtocol = "SIP"
+)
+
+func NewVoiceProtocolFromString(s string) (VoiceProtocol, error) {
+	switch s {
+	case "WEBRTC":
+		return VoiceProtocolWebrtc, nil
+	case "WEBSOCKET":
+		return VoiceProtocolWebsocket, nil
+	case "SIP":
+		return VoiceProtocolSip, nil
+	}
+	var t VoiceProtocol
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceProtocol) Ptr() *VoiceProtocol {
+	return &v
 }

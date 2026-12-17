@@ -28,6 +28,7 @@ import (
 	option "github.com/mavenagi/mavenagi-go/option"
 	organizations "github.com/mavenagi/mavenagi-go/organizations"
 	scenarios "github.com/mavenagi/mavenagi-go/scenarios"
+	scimprovisioning "github.com/mavenagi/mavenagi-go/scimprovisioning"
 	segments "github.com/mavenagi/mavenagi-go/segments"
 	translations "github.com/mavenagi/mavenagi-go/translations"
 	triggers "github.com/mavenagi/mavenagi-go/triggers"
@@ -59,6 +60,7 @@ type MavenAGI struct {
 	Magi                 *magi.Client
 	Organizations        *organizations.Client
 	Scenarios            *scenarios.Client
+	SCIMProvisioning     *scimprovisioning.Client
 	Segments             *segments.Client
 	Translations         *translations.Client
 	Triggers             *triggers.Client
@@ -104,6 +106,7 @@ func NewMavenAGI(opts ...option.RequestOption) *MavenAGI {
 		Magi:                 magi.NewClient(options),
 		Organizations:        organizations.NewClient(options),
 		Scenarios:            scenarios.NewClient(options),
+		SCIMProvisioning:     scimprovisioning.NewClient(options),
 		Segments:             segments.NewClient(options),
 		Translations:         translations.NewClient(options),
 		Triggers:             triggers.NewClient(options),
