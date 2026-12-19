@@ -253,6 +253,8 @@ func (c *Client) SearchCapabilities(
 // exceed 10,000, and a request beyond that is rejected with a 400. Narrow `createdAfter` and
 // `createdBefore` to reach later results.
 //
+// Each execution includes `message` only when the caller also has `read:conversations`.
+//
 // <Note>**Required permission:** `read:agents`</Note>
 func (c *Client) SearchCapabilityExecutions(
 	ctx context.Context,

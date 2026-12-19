@@ -1687,7 +1687,7 @@ func (v *VersionedEntityTypeOrSetting) Accept(visitor VersionedEntityTypeOrSetti
 
 // Whether Maven may record an agent's voice calls.
 //
-// In development: Maven doesn't apply this setting yet.
+// In development: only calls that `connectVoice` starts apply this setting. Other calls ignore it.
 type VoiceCallRecording string
 
 const (
@@ -1717,9 +1717,10 @@ func (v VoiceCallRecording) Ptr() *VoiceCallRecording {
 // In development: calls connected with `connectVoice` use `style` and `speed`. Other voice calls
 // keep the voice that their voice app sets.
 var (
-	voiceSettingsFieldStyle     = big.NewInt(1 << 0)
-	voiceSettingsFieldSpeed     = big.NewInt(1 << 1)
-	voiceSettingsFieldRecording = big.NewInt(1 << 2)
+	voiceSettingsFieldStyle         = big.NewInt(1 << 0)
+	voiceSettingsFieldSpeed         = big.NewInt(1 << 1)
+	voiceSettingsFieldRecording     = big.NewInt(1 << 2)
+	voiceSettingsFieldThinkingAudio = big.NewInt(1 << 3)
 )
 
 type VoiceSettings struct {
@@ -1731,8 +1732,14 @@ type VoiceSettings struct {
 	//
 	// With `ON`, Maven may record the agent's calls. With `OFF`, Maven may not record them.
 	//
-	// In development: Maven doesn't apply this setting yet, and no call can opt out of recording.
+	// Shown in Agent Designer as "Record calls".
+	//
+	// In development: only calls that `connectVoice` starts apply this setting. Other calls ignore it.
 	Recording VoiceCallRecording `json:"recording" url:"recording"`
+	// What the caller hears while the agent looks something up during a call. Absent means `OFF`.
+	//
+	// In development: only some voice calls play it, and Maven can turn it off for every agent.
+	ThinkingAudio *VoiceThinkingAudio `json:"thinkingAudio,omitempty" url:"thinkingAudio,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1760,6 +1767,13 @@ func (v *VoiceSettings) GetRecording() VoiceCallRecording {
 		return ""
 	}
 	return v.Recording
+}
+
+func (v *VoiceSettings) GetThinkingAudio() *VoiceThinkingAudio {
+	if v == nil {
+		return nil
+	}
+	return v.ThinkingAudio
 }
 
 func (v *VoiceSettings) GetExtraProperties() map[string]interface{} {
@@ -1792,6 +1806,13 @@ func (v *VoiceSettings) SetSpeed(speed VoiceSpeed) {
 func (v *VoiceSettings) SetRecording(recording VoiceCallRecording) {
 	v.Recording = recording
 	v.require(voiceSettingsFieldRecording)
+}
+
+// SetThinkingAudio sets the ThinkingAudio field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettings) SetThinkingAudio(thinkingAudio *VoiceThinkingAudio) {
+	v.ThinkingAudio = thinkingAudio
+	v.require(voiceSettingsFieldThinkingAudio)
 }
 
 func (v *VoiceSettings) UnmarshalJSON(data []byte) error {
@@ -1835,9 +1856,10 @@ func (v *VoiceSettings) String() string {
 
 // A change to an agent's `VoiceSettings`. An absent field is left as it is.
 var (
-	voiceSettingsPatchFieldStyle     = big.NewInt(1 << 0)
-	voiceSettingsPatchFieldSpeed     = big.NewInt(1 << 1)
-	voiceSettingsPatchFieldRecording = big.NewInt(1 << 2)
+	voiceSettingsPatchFieldStyle         = big.NewInt(1 << 0)
+	voiceSettingsPatchFieldSpeed         = big.NewInt(1 << 1)
+	voiceSettingsPatchFieldRecording     = big.NewInt(1 << 2)
+	voiceSettingsPatchFieldThinkingAudio = big.NewInt(1 << 3)
 )
 
 type VoiceSettingsPatch struct {
@@ -1847,6 +1869,8 @@ type VoiceSettingsPatch struct {
 	Speed *VoiceSpeed `json:"speed,omitempty" url:"speed,omitempty"`
 	// Whether Maven may record the agent's voice calls. See `VoiceSettings.recording`.
 	Recording *VoiceCallRecording `json:"recording,omitempty" url:"recording,omitempty"`
+	// What the caller hears while the agent looks something up. See `VoiceSettings.thinkingAudio`.
+	ThinkingAudio *VoiceThinkingAudio `json:"thinkingAudio,omitempty" url:"thinkingAudio,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1874,6 +1898,13 @@ func (v *VoiceSettingsPatch) GetRecording() *VoiceCallRecording {
 		return nil
 	}
 	return v.Recording
+}
+
+func (v *VoiceSettingsPatch) GetThinkingAudio() *VoiceThinkingAudio {
+	if v == nil {
+		return nil
+	}
+	return v.ThinkingAudio
 }
 
 func (v *VoiceSettingsPatch) GetExtraProperties() map[string]interface{} {
@@ -1906,6 +1937,13 @@ func (v *VoiceSettingsPatch) SetSpeed(speed *VoiceSpeed) {
 func (v *VoiceSettingsPatch) SetRecording(recording *VoiceCallRecording) {
 	v.Recording = recording
 	v.require(voiceSettingsPatchFieldRecording)
+}
+
+// SetThinkingAudio sets the ThinkingAudio field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettingsPatch) SetThinkingAudio(thinkingAudio *VoiceThinkingAudio) {
+	v.ThinkingAudio = thinkingAudio
+	v.require(voiceSettingsPatchFieldThinkingAudio)
 }
 
 func (v *VoiceSettingsPatch) UnmarshalJSON(data []byte) error {
@@ -2022,5 +2060,32 @@ func NewVoiceStyleFromString(s string) (VoiceStyle, error) {
 }
 
 func (v VoiceStyle) Ptr() *VoiceStyle {
+	return &v
+}
+
+// What a caller hears while an agent looks something up during a voice call. Maven can add sounds.
+//
+// In development: only some voice calls play it, and Maven can turn it off for every agent.
+type VoiceThinkingAudio string
+
+const (
+	// Silence while the agent looks something up.
+	VoiceThinkingAudioOff VoiceThinkingAudio = "OFF"
+	// Short bursts of keyboard typing, with pauses between them, while the agent looks something up.
+	VoiceThinkingAudioTyping VoiceThinkingAudio = "TYPING"
+)
+
+func NewVoiceThinkingAudioFromString(s string) (VoiceThinkingAudio, error) {
+	switch s {
+	case "OFF":
+		return VoiceThinkingAudioOff, nil
+	case "TYPING":
+		return VoiceThinkingAudioTyping, nil
+	}
+	var t VoiceThinkingAudio
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceThinkingAudio) Ptr() *VoiceThinkingAudio {
 	return &v
 }

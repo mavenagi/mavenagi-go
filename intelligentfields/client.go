@@ -62,6 +62,9 @@ func NewClient(options *core.RequestOptions) *Client {
 // values it computed before the delete keep their old type and drop out of analytics for
 // the new one. A replace may change the field's `name`.
 //
+// The response is the saved field. Report its `fieldId` to whoever asked for the field: a
+// charter precondition, a patch, or a later read names the field by that ID.
+//
 // <Note>**Required permission:** `edit:agents`</Note>
 func (c *Client) CreateOrUpdate(
 	ctx context.Context,

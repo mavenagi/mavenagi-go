@@ -929,7 +929,8 @@ type CapabilityExecutionBase struct {
 	// Why the execution ended the way it did. Absent while RUNNING.
 	CompletionReason *CapabilityExecutionCompletionReason `json:"completionReason,omitempty" url:"completionReason,omitempty"`
 	// Detail from the app, truncated. Cleared when the subject conversation is
-	// wiped.
+	// wiped. Search returns it only when the caller has the `read:conversations`
+	// permission, because it can contain conversation content.
 	Message *string `json:"message,omitempty" url:"message,omitempty"`
 	// When the execution began.
 	StartedAt time.Time `json:"startedAt" url:"startedAt"`
@@ -1641,7 +1642,8 @@ type CapabilityRunBase struct {
 	// Why the execution ended the way it did. Absent while RUNNING.
 	CompletionReason *CapabilityExecutionCompletionReason `json:"completionReason,omitempty" url:"completionReason,omitempty"`
 	// Detail from the app, truncated. Cleared when the subject conversation is
-	// wiped.
+	// wiped. Search returns it only when the caller has the `read:conversations`
+	// permission, because it can contain conversation content.
 	Message *string `json:"message,omitempty" url:"message,omitempty"`
 	// When the execution began.
 	StartedAt time.Time `json:"startedAt" url:"startedAt"`
@@ -2650,7 +2652,8 @@ type ConversationKickoffCapabilityExecution struct {
 	// Why the execution ended the way it did. Absent while RUNNING.
 	CompletionReason *CapabilityExecutionCompletionReason `json:"completionReason,omitempty" url:"completionReason,omitempty"`
 	// Detail from the app, truncated. Cleared when the subject conversation is
-	// wiped.
+	// wiped. Search returns it only when the caller has the `read:conversations`
+	// permission, because it can contain conversation content.
 	Message *string `json:"message,omitempty" url:"message,omitempty"`
 	// When the execution began.
 	StartedAt time.Time `json:"startedAt" url:"startedAt"`
@@ -3540,7 +3543,8 @@ type TriggerCapabilityExecution struct {
 	// Why the execution ended the way it did. Absent while RUNNING.
 	CompletionReason *CapabilityExecutionCompletionReason `json:"completionReason,omitempty" url:"completionReason,omitempty"`
 	// Detail from the app, truncated. Cleared when the subject conversation is
-	// wiped.
+	// wiped. Search returns it only when the caller has the `read:conversations`
+	// permission, because it can contain conversation content.
 	Message *string `json:"message,omitempty" url:"message,omitempty"`
 	// When the execution began.
 	StartedAt time.Time `json:"startedAt" url:"startedAt"`
@@ -4080,7 +4084,8 @@ type TriggerSimulationResult struct {
 	// Why the execution ended the way it did. Absent while RUNNING.
 	CompletionReason *CapabilityExecutionCompletionReason `json:"completionReason,omitempty" url:"completionReason,omitempty"`
 	// Detail from the app, truncated. Cleared when the subject conversation is
-	// wiped.
+	// wiped. Search returns it only when the caller has the `read:conversations`
+	// permission, because it can contain conversation content.
 	Message *string `json:"message,omitempty" url:"message,omitempty"`
 	// When the execution began.
 	StartedAt time.Time `json:"startedAt" url:"startedAt"`

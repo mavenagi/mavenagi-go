@@ -162,6 +162,105 @@ func (a AudioFormat) Ptr() *AudioFormat {
 	return &a
 }
 
+// A key the caller pressed on their phone keypad. Send one message for each key, as the caller
+// presses it. The server does not detect keypad tones in `user_audio_chunk` audio, so a client
+// that receives keys out of band, for example from a phone system, must send them here.
+// `#` ends a keypad entry, such as an account number.
+var (
+	clientDtmfFieldDigit = big.NewInt(1 << 0)
+)
+
+type ClientDtmf struct {
+	// The key, one of `0`-`9`, `*`, `#` and `A`-`D`.
+	Digit string `json:"digit" url:"digit"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+	type_          string
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *ClientDtmf) GetDigit() string {
+	if c == nil {
+		return ""
+	}
+	return c.Digit
+}
+
+func (c *ClientDtmf) Type() string {
+	return c.type_
+}
+
+func (c *ClientDtmf) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *ClientDtmf) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetDigit sets the Digit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *ClientDtmf) SetDigit(digit string) {
+	c.Digit = digit
+	c.require(clientDtmfFieldDigit)
+}
+
+func (c *ClientDtmf) UnmarshalJSON(data []byte) error {
+	type embed ClientDtmf
+	var unmarshaler = struct {
+		embed
+		Type string `json:"type"`
+	}{
+		embed: embed(*c),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	*c = ClientDtmf(unmarshaler.embed)
+	if unmarshaler.Type != "dtmf" {
+		return fmt.Errorf("unexpected value for literal on type %T; expected %v got %v", c, "dtmf", unmarshaler.Type)
+	}
+	c.type_ = unmarshaler.Type
+	extraProperties, err := internal.ExtractExtraProperties(data, *c, "type")
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *ClientDtmf) MarshalJSON() ([]byte, error) {
+	type embed ClientDtmf
+	var marshaler = struct {
+		embed
+		Type string `json:"type"`
+	}{
+		embed: embed(*c),
+		Type:  "dtmf",
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *ClientDtmf) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
 // Echo of a server `mark` message. Send it, with the same `name`, once all agent audio received
 // before that mark has played. Agent audio the client drops (for example on `vad_speech_started`)
 // counts as played. A missing echo delays the agent until a server-side timeout.

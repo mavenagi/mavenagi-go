@@ -58,7 +58,7 @@ type ConversationGetRequest struct {
 	AppID *string `json:"-" url:"appId,omitempty"`
 	// The language to translate the conversation analysis into
 	TranslationLanguage *string `json:"-" url:"translationLanguage,omitempty"`
-	// Whether to return `logic` on each message. Defaults to `true`. Pass `false` to leave it out, which makes the response much smaller. On a bot message, its `knowledge` item lists the documents the agent reviewed and used, including ones without a URL that `metadata.sources` leaves out.
+	// Whether to return `logic` on each message. Defaults to `true`. Pass `false` to leave it out, which makes the response much smaller. On a bot message, its `knowledge` item lists the documents the agent reviewed and used, including ones without a URL that `metadata.sources` leaves out. On a user message, its `piiRedactions` lists the parts of the text that PII redaction masked and the category that matched each, so keep the default when you need to say why a message shows as masked.
 	IncludeLogic *bool `json:"-" url:"includeLogic,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
