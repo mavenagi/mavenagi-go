@@ -1579,6 +1579,8 @@ type ActionResponse struct {
 	// - `ALWAYS`: The action is always available for use in conversations, textual relevance is not considered.
 	// - `WHEN_RELEVANT`: The action is available only in conversations where the action is determined to be relevant to the user's question.
 	// - `NEVER`: The action is not available for use in conversations.
+	//
+	// For agents using charters, `ALWAYS` and `WHEN_RELEVANT` do the same thing: the action is available when a matched charter references it. `NEVER` still makes it unavailable.
 	LlmInclusionStatus LlmInclusionStatus `json:"llmInclusionStatus" url:"llmInclusionStatus"`
 	// Deprecated. Superseded by charters, which determine when knowledge bases and actions apply. Has no effect for agents using charters.
 	//
@@ -6360,6 +6362,7 @@ type BotLogicItem struct {
 	IntelligentFields *BotLogicIntelligentFieldsItem
 	Charters          *BotLogicChartersItem
 	Steering          *BotLogicSteeringItem
+	Voice             *BotLogicVoiceItem
 }
 
 func (b *BotLogicItem) GetType() string {
@@ -6432,6 +6435,13 @@ func (b *BotLogicItem) GetSteering() *BotLogicSteeringItem {
 	return b.Steering
 }
 
+func (b *BotLogicItem) GetVoice() *BotLogicVoiceItem {
+	if b == nil {
+		return nil
+	}
+	return b.Voice
+}
+
 func (b *BotLogicItem) UnmarshalJSON(data []byte) error {
 	var unmarshaler struct {
 		Type string `json:"type"`
@@ -6498,6 +6508,12 @@ func (b *BotLogicItem) UnmarshalJSON(data []byte) error {
 			return err
 		}
 		b.Steering = value
+	case "voice":
+		value := new(BotLogicVoiceItem)
+		if err := json.Unmarshal(data, &value); err != nil {
+			return err
+		}
+		b.Voice = value
 	}
 	return nil
 }
@@ -6533,6 +6549,9 @@ func (b BotLogicItem) MarshalJSON() ([]byte, error) {
 	if b.Steering != nil {
 		return internal.MarshalJSONWithExtraProperty(b.Steering, "type", "steering")
 	}
+	if b.Voice != nil {
+		return internal.MarshalJSONWithExtraProperty(b.Voice, "type", "voice")
+	}
 	return nil, fmt.Errorf("type %T does not define a non-empty union type", b)
 }
 
@@ -6546,6 +6565,7 @@ type BotLogicItemVisitor interface {
 	VisitIntelligentFields(*BotLogicIntelligentFieldsItem) error
 	VisitCharters(*BotLogicChartersItem) error
 	VisitSteering(*BotLogicSteeringItem) error
+	VisitVoice(*BotLogicVoiceItem) error
 }
 
 func (b *BotLogicItem) Accept(visitor BotLogicItemVisitor) error {
@@ -6575,6 +6595,9 @@ func (b *BotLogicItem) Accept(visitor BotLogicItemVisitor) error {
 	}
 	if b.Steering != nil {
 		return visitor.VisitSteering(b.Steering)
+	}
+	if b.Voice != nil {
+		return visitor.VisitVoice(b.Voice)
 	}
 	return fmt.Errorf("type %T does not define a non-empty union type", b)
 }
@@ -6610,6 +6633,9 @@ func (b *BotLogicItem) validate() error {
 	}
 	if b.Steering != nil {
 		fields = append(fields, "steering")
+	}
+	if b.Voice != nil {
+		fields = append(fields, "voice")
 	}
 	if len(fields) == 0 {
 		if b.Type != "" {
@@ -7211,6 +7237,217 @@ func (b *BotLogicUserItem) MarshalJSON() ([]byte, error) {
 }
 
 func (b *BotLogicUserItem) String() string {
+	if len(b.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(b.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(b); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", b)
+}
+
+// A question to the caller about running an action, and where it stood at this response.
+var (
+	botLogicVoiceConfirmationDetailFieldActionID = big.NewInt(1 << 0)
+	botLogicVoiceConfirmationDetailFieldOutcome  = big.NewInt(1 << 1)
+)
+
+type BotLogicVoiceConfirmationDetail struct {
+	// The ID of the action.
+	ActionID *EntityID `json:"actionId" url:"actionId"`
+	// Where the question stood at this response.
+	Outcome VoiceConfirmationOutcome `json:"outcome" url:"outcome"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (b *BotLogicVoiceConfirmationDetail) GetActionID() *EntityID {
+	if b == nil {
+		return nil
+	}
+	return b.ActionID
+}
+
+func (b *BotLogicVoiceConfirmationDetail) GetOutcome() VoiceConfirmationOutcome {
+	if b == nil {
+		return ""
+	}
+	return b.Outcome
+}
+
+func (b *BotLogicVoiceConfirmationDetail) GetExtraProperties() map[string]interface{} {
+	return b.extraProperties
+}
+
+func (b *BotLogicVoiceConfirmationDetail) require(field *big.Int) {
+	if b.explicitFields == nil {
+		b.explicitFields = big.NewInt(0)
+	}
+	b.explicitFields.Or(b.explicitFields, field)
+}
+
+// SetActionID sets the ActionID field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicVoiceConfirmationDetail) SetActionID(actionID *EntityID) {
+	b.ActionID = actionID
+	b.require(botLogicVoiceConfirmationDetailFieldActionID)
+}
+
+// SetOutcome sets the Outcome field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicVoiceConfirmationDetail) SetOutcome(outcome VoiceConfirmationOutcome) {
+	b.Outcome = outcome
+	b.require(botLogicVoiceConfirmationDetailFieldOutcome)
+}
+
+func (b *BotLogicVoiceConfirmationDetail) UnmarshalJSON(data []byte) error {
+	type unmarshaler BotLogicVoiceConfirmationDetail
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*b = BotLogicVoiceConfirmationDetail(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *b)
+	if err != nil {
+		return err
+	}
+	b.extraProperties = extraProperties
+	b.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (b *BotLogicVoiceConfirmationDetail) MarshalJSON() ([]byte, error) {
+	type embed BotLogicVoiceConfirmationDetail
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*b),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, b.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (b *BotLogicVoiceConfirmationDetail) String() string {
+	if len(b.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(b.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(b); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", b)
+}
+
+// Present when this response was spoken on a voice call connected with `conversation.connectVoice`. It describes the whole response, so it comes first in `items`, before the response's steps.
+var (
+	botLogicVoiceItemFieldProtocol      = big.NewInt(1 << 0)
+	botLogicVoiceItemFieldConsulted     = big.NewInt(1 << 1)
+	botLogicVoiceItemFieldConfirmations = big.NewInt(1 << 2)
+)
+
+type BotLogicVoiceItem struct {
+	// How the call carried its audio.
+	Protocol VoiceProtocol `json:"protocol" url:"protocol"`
+	// Whether the agent's answer reached the voice model before it spoke this response. False when the voice model spoke without it. Absent when the voice server did not report it.
+	Consulted *bool `json:"consulted,omitempty" url:"consulted,omitempty"`
+	// The questions about running an action that this response asked or ended, in the order they were asked. A question asked in this response and still open when the agent spoke it is `PENDING`. A question that ended while the agent reached this response has the outcome it ended with, so a question asked in one response and answered in a later one is listed on both. When the caller agreed, the action that ran is reported as a `form` item: in this response's logic, or in a later response's logic when the action finished after this response.
+	Confirmations []*BotLogicVoiceConfirmationDetail `json:"confirmations" url:"confirmations"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (b *BotLogicVoiceItem) GetProtocol() VoiceProtocol {
+	if b == nil {
+		return ""
+	}
+	return b.Protocol
+}
+
+func (b *BotLogicVoiceItem) GetConsulted() *bool {
+	if b == nil {
+		return nil
+	}
+	return b.Consulted
+}
+
+func (b *BotLogicVoiceItem) GetConfirmations() []*BotLogicVoiceConfirmationDetail {
+	if b == nil {
+		return nil
+	}
+	return b.Confirmations
+}
+
+func (b *BotLogicVoiceItem) GetExtraProperties() map[string]interface{} {
+	return b.extraProperties
+}
+
+func (b *BotLogicVoiceItem) require(field *big.Int) {
+	if b.explicitFields == nil {
+		b.explicitFields = big.NewInt(0)
+	}
+	b.explicitFields.Or(b.explicitFields, field)
+}
+
+// SetProtocol sets the Protocol field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicVoiceItem) SetProtocol(protocol VoiceProtocol) {
+	b.Protocol = protocol
+	b.require(botLogicVoiceItemFieldProtocol)
+}
+
+// SetConsulted sets the Consulted field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicVoiceItem) SetConsulted(consulted *bool) {
+	b.Consulted = consulted
+	b.require(botLogicVoiceItemFieldConsulted)
+}
+
+// SetConfirmations sets the Confirmations field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (b *BotLogicVoiceItem) SetConfirmations(confirmations []*BotLogicVoiceConfirmationDetail) {
+	b.Confirmations = confirmations
+	b.require(botLogicVoiceItemFieldConfirmations)
+}
+
+func (b *BotLogicVoiceItem) UnmarshalJSON(data []byte) error {
+	type unmarshaler BotLogicVoiceItem
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*b = BotLogicVoiceItem(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *b)
+	if err != nil {
+		return err
+	}
+	b.extraProperties = extraProperties
+	b.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (b *BotLogicVoiceItem) MarshalJSON() ([]byte, error) {
+	type embed BotLogicVoiceItem
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*b),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, b.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (b *BotLogicVoiceItem) String() string {
 	if len(b.rawJSON) > 0 {
 		if value, err := internal.StringifyJSON(b.rawJSON); err == nil {
 			return value
@@ -8586,6 +8823,85 @@ func (c *CapabilityBase) MarshalJSON() ([]byte, error) {
 }
 
 func (c *CapabilityBase) String() string {
+	if len(c.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(c); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", c)
+}
+
+// How a capability (an action, trigger or conversation kickoff) is being executed.
+var (
+	capabilityExecutionContextFieldMode = big.NewInt(1 << 0)
+)
+
+type CapabilityExecutionContext struct {
+	Mode ExecutionMode `json:"mode" url:"mode"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (c *CapabilityExecutionContext) GetMode() ExecutionMode {
+	if c == nil {
+		return ""
+	}
+	return c.Mode
+}
+
+func (c *CapabilityExecutionContext) GetExtraProperties() map[string]interface{} {
+	return c.extraProperties
+}
+
+func (c *CapabilityExecutionContext) require(field *big.Int) {
+	if c.explicitFields == nil {
+		c.explicitFields = big.NewInt(0)
+	}
+	c.explicitFields.Or(c.explicitFields, field)
+}
+
+// SetMode sets the Mode field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (c *CapabilityExecutionContext) SetMode(mode ExecutionMode) {
+	c.Mode = mode
+	c.require(capabilityExecutionContextFieldMode)
+}
+
+func (c *CapabilityExecutionContext) UnmarshalJSON(data []byte) error {
+	type unmarshaler CapabilityExecutionContext
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*c = CapabilityExecutionContext(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *c)
+	if err != nil {
+		return err
+	}
+	c.extraProperties = extraProperties
+	c.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (c *CapabilityExecutionContext) MarshalJSON() ([]byte, error) {
+	type embed CapabilityExecutionContext
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*c),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, c.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (c *CapabilityExecutionContext) String() string {
 	if len(c.rawJSON) > 0 {
 		if value, err := internal.StringifyJSON(c.rawJSON); err == nil {
 			return value
@@ -15076,6 +15392,10 @@ const (
 	ErrorReasonIntelligentFieldTypeChanged ErrorReason = "INTELLIGENT_FIELD_TYPE_CHANGED"
 	// The working set holds staged edits of an entity type or agent setting that isn't versioned for the agent now (see the agent's `migrations.versionedEntityTypes`), left from before Maven turned its versioning off. Committing would publish them. Contact Maven support, or discard the working set with `discardEdits`.
 	ErrorReasonWorkingSetHasUnversionedEdits ErrorReason = "WORKING_SET_HAS_UNVERSIONED_EDITS"
+	// The agent is archived (its `status` is `INACTIVE`), so it can't be edited. Set its `status` to `ACTIVE` first.
+	ErrorReasonAgentArchived ErrorReason = "AGENT_ARCHIVED"
+	// The organization is archived (its `status` is `INACTIVE`), so its settings can't be edited, and an agent can't be created or unarchived in it. Set its `status` to `ACTIVE` first.
+	ErrorReasonOrganizationArchived ErrorReason = "ORGANIZATION_ARCHIVED"
 	// The app rejected the settings it was asked to store and named the fields in `fieldErrors`. An app that rejects settings without naming a field answers a 400 with no `reason`.
 	ErrorReasonInvalidSettings ErrorReason = "INVALID_SETTINGS"
 )
@@ -15108,6 +15428,10 @@ func NewErrorReasonFromString(s string) (ErrorReason, error) {
 		return ErrorReasonIntelligentFieldTypeChanged, nil
 	case "WORKING_SET_HAS_UNVERSIONED_EDITS":
 		return ErrorReasonWorkingSetHasUnversionedEdits, nil
+	case "AGENT_ARCHIVED":
+		return ErrorReasonAgentArchived, nil
+	case "ORGANIZATION_ARCHIVED":
+		return ErrorReasonOrganizationArchived, nil
 	case "INVALID_SETTINGS":
 		return ErrorReasonInvalidSettings, nil
 	}
@@ -21346,6 +21670,8 @@ func (i *IPInfo) String() string {
 	return fmt.Sprintf("%#v", i)
 }
 
+// Deprecated: the person installing the app must write JSON by hand. Use a typed entry for each value,
+// and `complexarray` for a list of items. Apps that already have this entry keep working.
 var (
 	jSONSchemaSettingsSchemaEntryFieldKey          = big.NewInt(1 << 0)
 	jSONSchemaSettingsSchemaEntryFieldDisplayName  = big.NewInt(1 << 1)
@@ -21363,7 +21689,8 @@ type JSONSchemaSettingsSchemaEntry struct {
 	Visibility  *VisibilityType `json:"visibility,omitempty" url:"visibility,omitempty"`
 	// Whether the setting must have a value upon install. Defaults to false.
 	Required *bool `json:"required,omitempty" url:"required,omitempty"`
-	// JSON Schema (as a JSON string) describing the expected shape of this setting's value.
+	// Use typed entries instead of the `jsonSchema` type. A JSON Schema, as a JSON string, for the
+	// shape of this setting's value.
 	JSONSchema   string      `json:"jsonSchema" url:"jsonSchema"`
 	DefaultValue interface{} `json:"defaultValue,omitempty" url:"defaultValue,omitempty"`
 
@@ -27385,10 +27712,11 @@ func (r ResolutionStatus) Ptr() *ResolutionStatus {
 }
 
 var (
-	responseConfigFieldCapabilities   = big.NewInt(1 << 0)
-	responseConfigFieldIsCopilot      = big.NewInt(1 << 1)
-	responseConfigFieldResponseLength = big.NewInt(1 << 2)
-	responseConfigFieldContextFilter  = big.NewInt(1 << 3)
+	responseConfigFieldCapabilities      = big.NewInt(1 << 0)
+	responseConfigFieldIsCopilot         = big.NewInt(1 << 1)
+	responseConfigFieldResponseLength    = big.NewInt(1 << 2)
+	responseConfigFieldPreferredLanguage = big.NewInt(1 << 3)
+	responseConfigFieldContextFilter     = big.NewInt(1 << 4)
 )
 
 type ResponseConfig struct {
@@ -27407,6 +27735,14 @@ type ResponseConfig struct {
 	IsCopilot bool `json:"isCopilot" url:"isCopilot"`
 	// The desired response length. Defaults to ResponseLength.MEDIUM.
 	ResponseLength ResponseLength `json:"responseLength" url:"responseLength"`
+	// The user's preferred language, in ISO 639-1 code format. The agent uses it before the
+	// user says anything, such as in a welcome message or at the start of a voice call, and
+	// keeps it until the user writes or speaks in another language. The language Maven detects
+	// in the conversation is `analysis.primaryLanguage`.
+	//
+	// Omit it and the agent answers in the user's language. A voice call starts in the
+	// organization's default language.
+	PreferredLanguage *string `json:"preferredLanguage,omitempty" url:"preferredLanguage,omitempty"`
 	// Widens the knowledge retrieval candidate pool to include documents scoped to the given
 	// entities, in addition to the agent's own knowledge.
 	//
@@ -27446,6 +27782,13 @@ func (r *ResponseConfig) GetResponseLength() ResponseLength {
 	return r.ResponseLength
 }
 
+func (r *ResponseConfig) GetPreferredLanguage() *string {
+	if r == nil {
+		return nil
+	}
+	return r.PreferredLanguage
+}
+
 func (r *ResponseConfig) GetContextFilter() *KnowledgeContextFilter {
 	if r == nil {
 		return nil
@@ -27483,6 +27826,13 @@ func (r *ResponseConfig) SetIsCopilot(isCopilot bool) {
 func (r *ResponseConfig) SetResponseLength(responseLength ResponseLength) {
 	r.ResponseLength = responseLength
 	r.require(responseConfigFieldResponseLength)
+}
+
+// SetPreferredLanguage sets the PreferredLanguage field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (r *ResponseConfig) SetPreferredLanguage(preferredLanguage *string) {
+	r.PreferredLanguage = preferredLanguage
+	r.require(responseConfigFieldPreferredLanguage)
 }
 
 // SetContextFilter sets the ContextFilter field and marks it as non-optional;
@@ -29739,8 +30089,8 @@ type SimulationContext struct {
 	// When true, the simulation evaluates the agent's charters even if charter evaluation is
 	// turned off for the agent. When absent or false, the simulation follows the agent's own
 	// charter evaluation setting, like any other conversation. While charters are evaluated,
-	// `additionalPromptText` has no effect. A conversation that already exists keeps the value
-	// it was created with.
+	// `additionalPromptText` and `availableKnowledgeBases` have no effect. A conversation that
+	// already exists keeps the value it was created with.
 	EvaluateWithCharters *bool `json:"evaluateWithCharters,omitempty" url:"evaluateWithCharters,omitempty"`
 	// What the platform does when the agent executes each action during this simulation. At
 	// most one entry per action; a request that names an action twice is rejected. An action
@@ -29760,6 +30110,8 @@ type SimulationContext struct {
 	AdditionalPromptText *string `json:"additionalPromptText,omitempty" url:"additionalPromptText,omitempty"`
 	// Deprecated. Superseded by charters, which determine agent behavior per round. Has no effect for agents using charters.
 	Persona *LlmPersona `json:"persona,omitempty" url:"persona,omitempty"`
+	// Deprecated. Superseded by charters, which determine when knowledge bases and actions apply. Has no effect while charters are evaluated.
+	//
 	// If provided, knowledge search will be restricted to the provided list of knowledge bases. Otherwise, all active knowledge bases will be used. An empty list means no knowledge bases will be used.
 	AvailableKnowledgeBases []*EntityID `json:"availableKnowledgeBases,omitempty" url:"availableKnowledgeBases,omitempty"`
 	// The agent variant to run the simulation on, instead of the one the agent's traffic rules
@@ -30118,8 +30470,8 @@ type SimulationSetupFields struct {
 	// When true, the simulation evaluates the agent's charters even if charter evaluation is
 	// turned off for the agent. When absent or false, the simulation follows the agent's own
 	// charter evaluation setting, like any other conversation. While charters are evaluated,
-	// `additionalPromptText` has no effect. A conversation that already exists keeps the value
-	// it was created with.
+	// `additionalPromptText` and `availableKnowledgeBases` have no effect. A conversation that
+	// already exists keeps the value it was created with.
 	EvaluateWithCharters *bool `json:"evaluateWithCharters,omitempty" url:"evaluateWithCharters,omitempty"`
 	// What the platform does when the agent executes each action during this simulation. At
 	// most one entry per action; a request that names an action twice is rejected. An action
@@ -34842,6 +35194,72 @@ func NewVisibilityTypeFromString(s string) (VisibilityType, error) {
 }
 
 func (v VisibilityType) Ptr() *VisibilityType {
+	return &v
+}
+
+// Where a question to the caller about running an action stands.
+type VoiceConfirmationOutcome string
+
+const (
+	// The caller had not answered when the agent spoke the response.
+	VoiceConfirmationOutcomePending VoiceConfirmationOutcome = "PENDING"
+	// The caller agreed, and the action was dispatched.
+	VoiceConfirmationOutcomeConfirmed VoiceConfirmationOutcome = "CONFIRMED"
+	// The caller declined.
+	VoiceConfirmationOutcomeDeclined VoiceConfirmationOutcome = "DECLINED"
+	// The agent closed the question without an answer: it asked again with corrected values, or it replaced the question with another one.
+	VoiceConfirmationOutcomeWithdrawn VoiceConfirmationOutcome = "WITHDRAWN"
+	// The caller agreed, but the action failed. The agent asks again before it tries the action again.
+	VoiceConfirmationOutcomeFailed VoiceConfirmationOutcome = "FAILED"
+)
+
+func NewVoiceConfirmationOutcomeFromString(s string) (VoiceConfirmationOutcome, error) {
+	switch s {
+	case "PENDING":
+		return VoiceConfirmationOutcomePending, nil
+	case "CONFIRMED":
+		return VoiceConfirmationOutcomeConfirmed, nil
+	case "DECLINED":
+		return VoiceConfirmationOutcomeDeclined, nil
+	case "WITHDRAWN":
+		return VoiceConfirmationOutcomeWithdrawn, nil
+	case "FAILED":
+		return VoiceConfirmationOutcomeFailed, nil
+	}
+	var t VoiceConfirmationOutcome
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceConfirmationOutcome) Ptr() *VoiceConfirmationOutcome {
+	return &v
+}
+
+// How a voice call carries its audio.
+type VoiceProtocol string
+
+const (
+	// WebRTC, signaled with WHIP. For browsers.
+	VoiceProtocolWebrtc VoiceProtocol = "WEBRTC"
+	// Audio in JSON messages over a WebSocket. For servers and browsers.
+	VoiceProtocolWebsocket VoiceProtocol = "WEBSOCKET"
+	// A SIP call with RTP audio. For telephony.
+	VoiceProtocolSip VoiceProtocol = "SIP"
+)
+
+func NewVoiceProtocolFromString(s string) (VoiceProtocol, error) {
+	switch s {
+	case "WEBRTC":
+		return VoiceProtocolWebrtc, nil
+	case "WEBSOCKET":
+		return VoiceProtocolWebsocket, nil
+	case "SIP":
+		return VoiceProtocolSip, nil
+	}
+	var t VoiceProtocol
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceProtocol) Ptr() *VoiceProtocol {
 	return &v
 }
 

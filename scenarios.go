@@ -194,10 +194,10 @@ type ScenarioPatchRequest struct {
 	// `appId` `magi`, a simulated user reads it and writes each user message. The
 	// simulated user sees only `behavior` and the conversation, not `expectedOutcome`
 	// or the actions the agent ran. It sends at most 10 messages, and it stops when
-	// its goal is met or the agent can't help further. It fills in and submits forms
-	// the agent shows, unless `behavior` says not to, but it can't sign in. Write who
-	// the user is, what they want, and how they react, such as "Ask for a $500 refund
-	// on order 1234, and push back once if refused."
+	// its goal is met or the agent can't help further. In a typed conversation, it fills
+	// in and submits forms the agent shows, unless `behavior` says not to, but it can't
+	// sign in. Write who the user is, what they want, and how they react, such as "Ask
+	// for a $500 refund on order 1234, and push back once if refused."
 	Behavior *string `json:"behavior,omitempty" url:"-"`
 	// What the conversation should achieve, which the scenario's result is judged
 	// against, at most 65,536 characters. Set to null to clear it. On a scenario owned
@@ -972,8 +972,8 @@ type ScenarioConversationSetup struct {
 	// When true, the simulation evaluates the agent's charters even if charter evaluation is
 	// turned off for the agent. When absent or false, the simulation follows the agent's own
 	// charter evaluation setting, like any other conversation. While charters are evaluated,
-	// `additionalPromptText` has no effect. A conversation that already exists keeps the value
-	// it was created with.
+	// `additionalPromptText` and `availableKnowledgeBases` have no effect. A conversation that
+	// already exists keeps the value it was created with.
 	EvaluateWithCharters *bool `json:"evaluateWithCharters,omitempty" url:"evaluateWithCharters,omitempty"`
 	// What the platform does when the agent executes each action during this simulation. At
 	// most one entry per action; a request that names an action twice is rejected. An action
@@ -987,8 +987,11 @@ type ScenarioConversationSetup struct {
 	DefaultActionBehavior *SimulationActionBehavior `json:"defaultActionBehavior,omitempty" url:"defaultActionBehavior,omitempty"`
 	// Whether the suite's scenarios run as voice or text conversations. `TEXT` when not set.
 	//
-	// In a suite with `appId` `magi`, `VOICE` makes the simulated user call the agent with
-	// `connectVoice` and speak each message. With `TEXT`, the user types each message.
+	// In a suite with `appId` `magi`, a `VOICE` scenario is one call: the simulated user calls
+	// the agent, hears its greeting, and then speaks or presses keypad keys. An outside system
+	// can send the call a message, as `deliverMessage` does. The user can't type or have the
+	// agent speak first, and the agent asks for a form's values out loud. The conversation ends
+	// when the call does. In a `TEXT` scenario, the user types.
 	//
 	// A scenario with its own `conversationSetup` uses that setup's `conversationMode`, not
 	// the suite's.

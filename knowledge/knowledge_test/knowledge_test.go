@@ -357,6 +357,28 @@ func TestKnowledgeSearchKnowledgeDocumentsWithWireMock(
 	VerifyRequestCount(t, "POST", "/v1/knowledge/documents/search", nil, 1)
 }
 
+func TestKnowledgeFindRelevantKnowledgeDocumentsWithWireMock(
+	t *testing.T,
+) {
+	ResetWireMockRequests(t)
+	WireMockBaseURL := "http://localhost:8080"
+	client := client.NewMavenAGI(
+		option.WithBaseURL(
+			WireMockBaseURL,
+		),
+	)
+	request := &mavenagigo.RelevantKnowledgeDocumentsRequest{
+		Query: "x",
+	}
+	_, invocationErr := client.Knowledge.FindRelevantKnowledgeDocuments(
+		context.TODO(),
+		request,
+	)
+
+	require.NoError(t, invocationErr, "Client method call should succeed")
+	VerifyRequestCount(t, "POST", "/v1/knowledge/documents/relevant", nil, 1)
+}
+
 func TestKnowledgeCreateKnowledgeDocumentWithWireMock(
 	t *testing.T,
 ) {

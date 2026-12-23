@@ -110,6 +110,8 @@ type KnowledgeBasePatchRequest struct {
 	// The tags of the knowledge base.
 	Tags []string `json:"tags,omitempty" url:"-"`
 	// Determines whether documents in the knowledge base are sent to the LLM as part of a conversation. Note that at this time knowledge bases can not be set to `ALWAYS`.
+	//
+	// For agents using charters, the knowledge base is searched only when a matched charter references it. `NEVER` still excludes it.
 	LlmInclusionStatus *LlmInclusionStatus `json:"llmInclusionStatus,omitempty" url:"-"`
 	// Deprecated. Superseded by charters, which determine when knowledge bases and actions apply. Has no effect for agents using charters.
 	//
@@ -130,8 +132,7 @@ type KnowledgeBasePatchRequest struct {
 	// How often the knowledge base should be refreshed.
 	RefreshFrequency *KnowledgeBaseRefreshFrequency `json:"refreshFrequency,omitempty" url:"-"`
 	// The Function versions that sync this knowledge base. A null value unbinds it, so the
-	// app's own handler syncs it again. Only this request sets them: `createOrUpdateKnowledgeBase`
-	// does not take them. Then call `refreshKnowledgeBase` to start a sync. See
+	// app's own handler syncs it again. Then call `refreshKnowledgeBase` to start a sync. See
 	// [Syncing a knowledge base](/docs/api-reference/api-reference/apps/functions#syncing-a-knowledge-base).
 	FunctionBindings *KnowledgeBaseFunctionBindings `json:"functionBindings,omitempty" url:"-"`
 
@@ -218,6 +219,8 @@ type KnowledgeDocumentPatchRequest struct {
 	// The App ID of the knowledge base that contains the knowledge document to patch. If not provided the ID of the calling app will be used.
 	KnowledgeBaseAppID *string `json:"knowledgeBaseAppId,omitempty" url:"-"`
 	// Determines whether this document is sent to the LLM as part of a conversation.
+	//
+	// For agents using charters, `ALWAYS` and `WHEN_RELEVANT` do the same thing: the document is searched when a matched charter references its knowledge base. `NEVER` still excludes it.
 	LlmInclusionStatus *LlmInclusionStatus `json:"llmInclusionStatus,omitempty" url:"-"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
@@ -1480,10 +1483,11 @@ func (k *KnowledgeBaseRefreshRequest) String() string {
 }
 
 var (
-	knowledgeBaseRequestFieldName            = big.NewInt(1 << 0)
-	knowledgeBaseRequestFieldPrecondition    = big.NewInt(1 << 1)
-	knowledgeBaseRequestFieldKnowledgeBaseID = big.NewInt(1 << 2)
-	knowledgeBaseRequestFieldMetadata        = big.NewInt(1 << 3)
+	knowledgeBaseRequestFieldName             = big.NewInt(1 << 0)
+	knowledgeBaseRequestFieldPrecondition     = big.NewInt(1 << 1)
+	knowledgeBaseRequestFieldKnowledgeBaseID  = big.NewInt(1 << 2)
+	knowledgeBaseRequestFieldMetadata         = big.NewInt(1 << 3)
+	knowledgeBaseRequestFieldFunctionBindings = big.NewInt(1 << 4)
 )
 
 type KnowledgeBaseRequest struct {
@@ -1502,6 +1506,15 @@ type KnowledgeBaseRequest struct {
 	// Keys are strings with a maximum length of 64 characters. Values are strings with a maximum
 	// length of 512 characters.
 	Metadata map[string]string `json:"metadata,omitempty" url:"metadata,omitempty"`
+	// The Function versions that sync this knowledge base. Leave this out, or send null, to
+	// keep the bindings that the knowledge base has. To unbind it, call `patchKnowledgeBase`
+	// with a null value.
+	// Saving never starts a sync. Call `refreshKnowledgeBase` to start one. A new knowledge
+	// base starts with a pending placeholder version, and `refreshKnowledgeBase` returns a 409
+	// while that version is pending. Call `cancelKnowledgeBaseVersion` before the first
+	// refresh. A knowledge base that is not of type `API` rejects bindings with a 400. A legacy knowledge base also
+	// rejects them.
+	FunctionBindings *KnowledgeBaseFunctionBindings `json:"functionBindings,omitempty" url:"functionBindings,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1536,6 +1549,13 @@ func (k *KnowledgeBaseRequest) GetMetadata() map[string]string {
 		return nil
 	}
 	return k.Metadata
+}
+
+func (k *KnowledgeBaseRequest) GetFunctionBindings() *KnowledgeBaseFunctionBindings {
+	if k == nil {
+		return nil
+	}
+	return k.FunctionBindings
 }
 
 func (k *KnowledgeBaseRequest) GetExtraProperties() map[string]interface{} {
@@ -1575,6 +1595,13 @@ func (k *KnowledgeBaseRequest) SetKnowledgeBaseID(knowledgeBaseID *EntityIDBase)
 func (k *KnowledgeBaseRequest) SetMetadata(metadata map[string]string) {
 	k.Metadata = metadata
 	k.require(knowledgeBaseRequestFieldMetadata)
+}
+
+// SetFunctionBindings sets the FunctionBindings field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (k *KnowledgeBaseRequest) SetFunctionBindings(functionBindings *KnowledgeBaseFunctionBindings) {
+	k.FunctionBindings = functionBindings
+	k.require(knowledgeBaseRequestFieldFunctionBindings)
 }
 
 func (k *KnowledgeBaseRequest) UnmarshalJSON(data []byte) error {
@@ -1681,6 +1708,8 @@ type KnowledgeBaseResponse struct {
 	// The tags of the knowledge base.
 	Tags []string `json:"tags" url:"tags"`
 	// Determines whether documents in the knowledge base are sent to the LLM as part of a conversation.
+	//
+	// For agents using charters, the knowledge base is searched only when a matched charter references it. `NEVER` still excludes it.
 	LlmInclusionStatus LlmInclusionStatus `json:"llmInclusionStatus" url:"llmInclusionStatus"`
 	// How often the knowledge base should be refreshed.
 	RefreshFrequency KnowledgeBaseRefreshFrequency `json:"refreshFrequency" url:"refreshFrequency"`
@@ -3964,8 +3993,12 @@ type KnowledgeDocumentResponse struct {
 	// The title of the document. Will be shown as part of answers. May be missing on legacy documents.
 	Title *string `json:"title,omitempty" url:"title,omitempty"`
 	// Whether the document is included in the agent's knowledge.
+	//
+	// For agents using charters, `ALWAYS` and `WHEN_RELEVANT` do the same thing: the document is searched when a matched charter references its knowledge base. `NEVER` still excludes it.
 	LlmInclusionStatus LlmInclusionStatus `json:"llmInclusionStatus" url:"llmInclusionStatus"`
 	// Whether the knowledge base is included in the agent's knowledge.
+	//
+	// For agents using charters, the knowledge base is searched only when a matched charter references it. `NEVER` still excludes it.
 	KnowledgeBaseLlmInclusionStatus LlmInclusionStatus `json:"knowledgeBaseLlmInclusionStatus" url:"knowledgeBaseLlmInclusionStatus"`
 	// The time at which this document was created.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
@@ -4487,8 +4520,12 @@ type KnowledgeDocumentSearchResponse struct {
 	// The title of the document. Will be shown as part of answers. May be missing on legacy documents.
 	Title *string `json:"title,omitempty" url:"title,omitempty"`
 	// Whether the document is included in the agent's knowledge.
+	//
+	// For agents using charters, `ALWAYS` and `WHEN_RELEVANT` do the same thing: the document is searched when a matched charter references its knowledge base. `NEVER` still excludes it.
 	LlmInclusionStatus LlmInclusionStatus `json:"llmInclusionStatus" url:"llmInclusionStatus"`
 	// Whether the knowledge base is included in the agent's knowledge.
+	//
+	// For agents using charters, the knowledge base is searched only when a matched charter references it. `NEVER` still excludes it.
 	KnowledgeBaseLlmInclusionStatus LlmInclusionStatus `json:"knowledgeBaseLlmInclusionStatus" url:"knowledgeBaseLlmInclusionStatus"`
 	// The time at which this document was created.
 	CreatedAt time.Time `json:"createdAt" url:"createdAt"`
@@ -4935,4 +4972,198 @@ func (k *KnowledgeDocumentsResponse) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", k)
+}
+
+var (
+	relevantKnowledgeDocumentsRequestFieldQuery            = big.NewInt(1 << 0)
+	relevantKnowledgeDocumentsRequestFieldKnowledgeBaseIDs = big.NewInt(1 << 1)
+	relevantKnowledgeDocumentsRequestFieldLimit            = big.NewInt(1 << 2)
+)
+
+type RelevantKnowledgeDocumentsRequest struct {
+	// The text to find relevant documents for, such as a user's question.
+	Query string `json:"query" url:"query"`
+	// The knowledge bases to search, at most 50. Omit to search every active knowledge base of
+	// the agent. A knowledge base that is inactive, still processing or not found is not
+	// searched.
+	KnowledgeBaseIDs []*EntityIDWithoutAgent `json:"knowledgeBaseIds,omitempty" url:"knowledgeBaseIds,omitempty"`
+	// The most documents to return. Defaults to 10.
+	Limit *int `json:"limit,omitempty" url:"limit,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) GetQuery() string {
+	if r == nil {
+		return ""
+	}
+	return r.Query
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) GetKnowledgeBaseIDs() []*EntityIDWithoutAgent {
+	if r == nil {
+		return nil
+	}
+	return r.KnowledgeBaseIDs
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) GetLimit() *int {
+	if r == nil {
+		return nil
+	}
+	return r.Limit
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) GetExtraProperties() map[string]interface{} {
+	return r.extraProperties
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) require(field *big.Int) {
+	if r.explicitFields == nil {
+		r.explicitFields = big.NewInt(0)
+	}
+	r.explicitFields.Or(r.explicitFields, field)
+}
+
+// SetQuery sets the Query field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (r *RelevantKnowledgeDocumentsRequest) SetQuery(query string) {
+	r.Query = query
+	r.require(relevantKnowledgeDocumentsRequestFieldQuery)
+}
+
+// SetKnowledgeBaseIDs sets the KnowledgeBaseIDs field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (r *RelevantKnowledgeDocumentsRequest) SetKnowledgeBaseIDs(knowledgeBaseIDs []*EntityIDWithoutAgent) {
+	r.KnowledgeBaseIDs = knowledgeBaseIDs
+	r.require(relevantKnowledgeDocumentsRequestFieldKnowledgeBaseIDs)
+}
+
+// SetLimit sets the Limit field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (r *RelevantKnowledgeDocumentsRequest) SetLimit(limit *int) {
+	r.Limit = limit
+	r.require(relevantKnowledgeDocumentsRequestFieldLimit)
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) UnmarshalJSON(data []byte) error {
+	type unmarshaler RelevantKnowledgeDocumentsRequest
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*r = RelevantKnowledgeDocumentsRequest(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *r)
+	if err != nil {
+		return err
+	}
+	r.extraProperties = extraProperties
+	r.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) MarshalJSON() ([]byte, error) {
+	type embed RelevantKnowledgeDocumentsRequest
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*r),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, r.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (r *RelevantKnowledgeDocumentsRequest) String() string {
+	if len(r.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(r.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(r); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", r)
+}
+
+var (
+	relevantKnowledgeDocumentsResponseFieldKnowledgeDocuments = big.NewInt(1 << 0)
+)
+
+type RelevantKnowledgeDocumentsResponse struct {
+	// The knowledge documents most relevant to the query, best match first. Content will not be included.
+	KnowledgeDocuments []*KnowledgeDocumentSearchResponse `json:"knowledgeDocuments" url:"knowledgeDocuments"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (r *RelevantKnowledgeDocumentsResponse) GetKnowledgeDocuments() []*KnowledgeDocumentSearchResponse {
+	if r == nil {
+		return nil
+	}
+	return r.KnowledgeDocuments
+}
+
+func (r *RelevantKnowledgeDocumentsResponse) GetExtraProperties() map[string]interface{} {
+	return r.extraProperties
+}
+
+func (r *RelevantKnowledgeDocumentsResponse) require(field *big.Int) {
+	if r.explicitFields == nil {
+		r.explicitFields = big.NewInt(0)
+	}
+	r.explicitFields.Or(r.explicitFields, field)
+}
+
+// SetKnowledgeDocuments sets the KnowledgeDocuments field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (r *RelevantKnowledgeDocumentsResponse) SetKnowledgeDocuments(knowledgeDocuments []*KnowledgeDocumentSearchResponse) {
+	r.KnowledgeDocuments = knowledgeDocuments
+	r.require(relevantKnowledgeDocumentsResponseFieldKnowledgeDocuments)
+}
+
+func (r *RelevantKnowledgeDocumentsResponse) UnmarshalJSON(data []byte) error {
+	type unmarshaler RelevantKnowledgeDocumentsResponse
+	var value unmarshaler
+	if err := json.Unmarshal(data, &value); err != nil {
+		return err
+	}
+	*r = RelevantKnowledgeDocumentsResponse(value)
+	extraProperties, err := internal.ExtractExtraProperties(data, *r)
+	if err != nil {
+		return err
+	}
+	r.extraProperties = extraProperties
+	r.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (r *RelevantKnowledgeDocumentsResponse) MarshalJSON() ([]byte, error) {
+	type embed RelevantKnowledgeDocumentsResponse
+	var marshaler = struct {
+		embed
+	}{
+		embed: embed(*r),
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, r.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (r *RelevantKnowledgeDocumentsResponse) String() string {
+	if len(r.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(r.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(r); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", r)
 }

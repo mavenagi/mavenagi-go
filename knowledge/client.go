@@ -350,6 +350,42 @@ func (c *Client) SearchKnowledgeDocuments(
 	return response.Body, nil
 }
 
+// Find the knowledge documents most relevant to a query, such as a user's question.
+//
+// This runs the similarity search the agent uses to find knowledge when it answers a
+// question. The query is compared by meaning with each passage of the agent's documents, so a
+// question in a user's own words finds the document that answers it, even when they share few
+// words. Each document is ranked by its best-matching passage, best match first. Use
+// `searchKnowledgeDocuments` to list or filter documents by their fields instead.
+//
+// The search covers the active knowledge bases that have finished processing, or only the
+// ones named in `knowledgeBaseIds`. It leaves out documents excluded from the agent's
+// knowledge, documents narrowed to `relevantEntities`, and documents whose passages are
+// near-duplicates of a better match, as the agent does when it answers.
+//
+// The search has no conversation, so it does not choose knowledge bases by conversation tags,
+// segments or charters, as an answer can. It searches knowledge bases that have tags too,
+// which an answer for a conversation with no tags leaves out. Pinned documents are ranked
+// with the others and must match the query to be returned, while an answer always includes
+// them. The results can therefore differ from the documents an answer uses.
+//
+// <Note>**Required permission:** `read:documents`</Note>
+func (c *Client) FindRelevantKnowledgeDocuments(
+	ctx context.Context,
+	request *mavenagigo.RelevantKnowledgeDocumentsRequest,
+	opts ...option.RequestOption,
+) (*mavenagigo.RelevantKnowledgeDocumentsResponse, error) {
+	response, err := c.WithRawResponse.FindRelevantKnowledgeDocuments(
+		ctx,
+		request,
+		opts...,
+	)
+	if err != nil {
+		return nil, err
+	}
+	return response.Body, nil
+}
+
 // Create or update a knowledge document. Requires an existing knowledge base with an in progress version.
 // Will throw an exception if the latest version is not in progress.
 // The knowledge base is looked up under the calling app, so these calls can't reach a knowledge base another app created.

@@ -172,7 +172,10 @@ type AppPatchRequest struct {
 	Instructions *string `json:"instructions,omitempty" url:"instructions,omitempty"`
 	// Supporting links, such as documentation or a privacy policy.
 	Links []*Link `json:"links,omitempty" url:"links,omitempty"`
-	// The settings the app accepts, which the person installing it fills in.
+	// The settings the app accepts, which the person installing it fills in. Give each value its own
+	// typed entry, and use a `complexarray` for a list of items. Do not make a person paste JSON into
+	// a `text` or `multiline` entry, and do not use the deprecated `jsonSchema` type. See
+	// [Choose a field type](https://developers.mavenagi.com/docs/documentation/configuration-and-integration/installation-settings#choose-a-field-type).
 	SettingsSchema *SettingsSchema `json:"settingsSchema,omitempty" url:"settingsSchema,omitempty"`
 	// The Maven API permissions the app's Functions get when they run. You can request only permissions you hold yourself. The list is stored with each permission once, and a list too long for the app's token is refused with a 400.
 	RequestedPermissions []string `json:"requestedPermissions,omitempty" url:"requestedPermissions,omitempty"`

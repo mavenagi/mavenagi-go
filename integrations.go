@@ -24,9 +24,8 @@ var (
 	updateIntegrationRequestFieldLinks                    = big.NewInt(1 << 11)
 	updateIntegrationRequestFieldCategories               = big.NewInt(1 << 12)
 	updateIntegrationRequestFieldCapabilities             = big.NewInt(1 << 13)
-	updateIntegrationRequestFieldPreinstalled             = big.NewInt(1 << 14)
-	updateIntegrationRequestFieldWhitelistedOrganizations = big.NewInt(1 << 15)
-	updateIntegrationRequestFieldRequestedPermissions     = big.NewInt(1 << 16)
+	updateIntegrationRequestFieldWhitelistedOrganizations = big.NewInt(1 << 14)
+	updateIntegrationRequestFieldRequestedPermissions     = big.NewInt(1 << 15)
 )
 
 type UpdateIntegrationRequest struct {
@@ -44,7 +43,6 @@ type UpdateIntegrationRequest struct {
 	Links                    []*Link           `json:"links,omitempty" url:"links,omitempty"`
 	Categories               []AppCategory     `json:"categories,omitempty" url:"categories,omitempty"`
 	Capabilities             []AppCapability   `json:"capabilities,omitempty" url:"capabilities,omitempty"`
-	Preinstalled             *bool             `json:"preinstalled,omitempty" url:"preinstalled,omitempty"`
 	WhitelistedOrganizations []string          `json:"whitelistedOrganizations,omitempty" url:"whitelistedOrganizations,omitempty"`
 	RequestedPermissions     []string          `json:"requestedPermissions,omitempty" url:"requestedPermissions,omitempty"`
 
@@ -151,13 +149,6 @@ func (u *UpdateIntegrationRequest) GetCapabilities() []AppCapability {
 		return nil
 	}
 	return u.Capabilities
-}
-
-func (u *UpdateIntegrationRequest) GetPreinstalled() *bool {
-	if u == nil {
-		return nil
-	}
-	return u.Preinstalled
 }
 
 func (u *UpdateIntegrationRequest) GetWhitelistedOrganizations() []string {
@@ -281,13 +272,6 @@ func (u *UpdateIntegrationRequest) SetCategories(categories []AppCategory) {
 func (u *UpdateIntegrationRequest) SetCapabilities(capabilities []AppCapability) {
 	u.Capabilities = capabilities
 	u.require(updateIntegrationRequestFieldCapabilities)
-}
-
-// SetPreinstalled sets the Preinstalled field and marks it as non-optional;
-// this prevents an empty or null value for this field from being omitted during serialization.
-func (u *UpdateIntegrationRequest) SetPreinstalled(preinstalled *bool) {
-	u.Preinstalled = preinstalled
-	u.require(updateIntegrationRequestFieldPreinstalled)
 }
 
 // SetWhitelistedOrganizations sets the WhitelistedOrganizations field and marks it as non-optional;

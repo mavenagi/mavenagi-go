@@ -729,6 +729,145 @@ func (e *Error) String() string {
 	return fmt.Sprintf("%#v", e)
 }
 
+// The agent handed the call off to a person. The server then closes the WebSocket normally once
+// the audio it already sent has played, as on a call the agent ends. Move the caller to a person,
+// for example with a transfer in your phone system.
+var (
+	handoffFieldTimestamp    = big.NewInt(1 << 0)
+	handoffFieldTransferURI  = big.NewInt(1 << 1)
+	handoffFieldTransferData = big.NewInt(1 << 2)
+)
+
+type Handoff struct {
+	// When the server sent the event.
+	Timestamp time.Time `json:"timestamp" url:"timestamp"`
+	// Where to send the caller: a `tel:` URI with an E.164 number (`tel:+15551234567`), or a
+	// `sip:` or `sips:` URI. Absent when the handoff named no destination: move the caller as
+	// your phone system decides.
+	TransferURI *string `json:"transferUri,omitempty" url:"transferUri,omitempty"`
+	// The handoff action's own fields, under the names the action used, for example
+	// `{"externalTicketId": "123"}`. Absent when the action returned none.
+	TransferData map[string]string `json:"transferData,omitempty" url:"transferData,omitempty"`
+
+	// Private bitmask of fields set to an explicit value and therefore not to be omitted
+	explicitFields *big.Int `json:"-" url:"-"`
+	type_          string
+
+	extraProperties map[string]interface{}
+	rawJSON         json.RawMessage
+}
+
+func (h *Handoff) GetTimestamp() time.Time {
+	if h == nil {
+		return time.Time{}
+	}
+	return h.Timestamp
+}
+
+func (h *Handoff) GetTransferURI() *string {
+	if h == nil {
+		return nil
+	}
+	return h.TransferURI
+}
+
+func (h *Handoff) GetTransferData() map[string]string {
+	if h == nil {
+		return nil
+	}
+	return h.TransferData
+}
+
+func (h *Handoff) Type() string {
+	return h.type_
+}
+
+func (h *Handoff) GetExtraProperties() map[string]interface{} {
+	return h.extraProperties
+}
+
+func (h *Handoff) require(field *big.Int) {
+	if h.explicitFields == nil {
+		h.explicitFields = big.NewInt(0)
+	}
+	h.explicitFields.Or(h.explicitFields, field)
+}
+
+// SetTimestamp sets the Timestamp field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (h *Handoff) SetTimestamp(timestamp time.Time) {
+	h.Timestamp = timestamp
+	h.require(handoffFieldTimestamp)
+}
+
+// SetTransferURI sets the TransferURI field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (h *Handoff) SetTransferURI(transferURI *string) {
+	h.TransferURI = transferURI
+	h.require(handoffFieldTransferURI)
+}
+
+// SetTransferData sets the TransferData field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (h *Handoff) SetTransferData(transferData map[string]string) {
+	h.TransferData = transferData
+	h.require(handoffFieldTransferData)
+}
+
+func (h *Handoff) UnmarshalJSON(data []byte) error {
+	type embed Handoff
+	var unmarshaler = struct {
+		embed
+		Timestamp *internal.DateTime `json:"timestamp"`
+		Type      string             `json:"type"`
+	}{
+		embed: embed(*h),
+	}
+	if err := json.Unmarshal(data, &unmarshaler); err != nil {
+		return err
+	}
+	*h = Handoff(unmarshaler.embed)
+	h.Timestamp = unmarshaler.Timestamp.Time()
+	if unmarshaler.Type != "handoff" {
+		return fmt.Errorf("unexpected value for literal on type %T; expected %v got %v", h, "handoff", unmarshaler.Type)
+	}
+	h.type_ = unmarshaler.Type
+	extraProperties, err := internal.ExtractExtraProperties(data, *h, "type")
+	if err != nil {
+		return err
+	}
+	h.extraProperties = extraProperties
+	h.rawJSON = json.RawMessage(data)
+	return nil
+}
+
+func (h *Handoff) MarshalJSON() ([]byte, error) {
+	type embed Handoff
+	var marshaler = struct {
+		embed
+		Timestamp *internal.DateTime `json:"timestamp"`
+		Type      string             `json:"type"`
+	}{
+		embed:     embed(*h),
+		Timestamp: internal.NewDateTime(h.Timestamp),
+		Type:      "handoff",
+	}
+	explicitMarshaler := internal.HandleExplicitFields(marshaler, h.explicitFields)
+	return json.Marshal(explicitMarshaler)
+}
+
+func (h *Handoff) String() string {
+	if len(h.rawJSON) > 0 {
+		if value, err := internal.StringifyJSON(h.rawJSON); err == nil {
+			return value
+		}
+	}
+	if value, err := internal.StringifyJSON(h); err == nil {
+		return value
+	}
+	return fmt.Sprintf("%#v", h)
+}
+
 // Playback mark between agent audio chunks. The client must echo it as a `ClientMark` with the
 // same `name` once it has played all agent audio received before it.
 var (

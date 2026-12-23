@@ -57,6 +57,8 @@ type ActionPatchRequest struct {
 	// The instructions given to the LLM when determining whether to execute the action. At most 4,096 characters.
 	Instructions *string `json:"instructions,omitempty" url:"-"`
 	// Determines whether the action is sent to the LLM as part of a conversation.
+	//
+	// For agents using charters, `ALWAYS` and `WHEN_RELEVANT` do the same thing: the action is available when a matched charter references it. `NEVER` still makes it unavailable.
 	LlmInclusionStatus *LlmInclusionStatus `json:"llmInclusionStatus,omitempty" url:"-"`
 	// Deprecated. Superseded by charters, which determine when knowledge bases and actions apply. Has no effect for agents using charters.
 	//

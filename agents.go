@@ -70,6 +70,7 @@ type AgentPatchRequest struct {
 	Environment *AgentEnvironment `json:"environment,omitempty" url:"-"`
 	// Archive the agent with `INACTIVE`, or bring an archived agent back with `ACTIVE`. See `Agent.status`.
 	// While the agent is archived, its scheduled triggers don't run. Unarchiving starts each one again from its next scheduled time; a run missed while archived is skipped.
+	// A patch that unarchives the agent can change other fields too.
 	Status *AgentStatus `json:"status,omitempty" url:"-"`
 	// The agent's default timezone. This is used when a timezone is not set on a conversation.
 	DefaultTimezone *string `json:"defaultTimezone,omitempty" url:"-"`
@@ -1117,7 +1118,7 @@ type AgentStatus string
 const (
 	// The agent is in use.
 	AgentStatusActive AgentStatus = "ACTIVE"
-	// The agent is archived: marked as no longer in use. Its scheduled triggers don't run. Otherwise it still works as an `ACTIVE` agent does, answering conversations and running its event triggers and apps, and it can be read and edited. Archived agents that stay unused may be deleted automatically in the future. Shown in Agent Designer as "Archived".
+	// The agent is archived: marked as no longer in use. Its scheduled triggers don't run. Otherwise it still works as an `ACTIVE` agent does, answering conversations and running its event triggers and apps, and it can be read. An edit to it can fail with a 409 conflict and the reason `AGENT_ARCHIVED`: unarchive it first. Archived agents that stay unused may be deleted automatically in the future. Shown in Agent Designer as "Archived".
 	AgentStatusInactive AgentStatus = "INACTIVE"
 )
 
@@ -1712,6 +1713,33 @@ func (v VoiceCallRecording) Ptr() *VoiceCallRecording {
 	return &v
 }
 
+// Whether an agent can end a voice call itself after its goodbye.
+//
+// In development: only calls that `connectVoice` starts apply this setting.
+type VoiceEndCall string
+
+const (
+	// The agent ends the call when the caller asks to hang up, says goodbye, or needs nothing else.
+	VoiceEndCallOn VoiceEndCall = "ON"
+	// The agent never ends a call itself.
+	VoiceEndCallOff VoiceEndCall = "OFF"
+)
+
+func NewVoiceEndCallFromString(s string) (VoiceEndCall, error) {
+	switch s {
+	case "ON":
+		return VoiceEndCallOn, nil
+	case "OFF":
+		return VoiceEndCallOff, nil
+	}
+	var t VoiceEndCall
+	return "", fmt.Errorf("%s is not a valid %T", s, t)
+}
+
+func (v VoiceEndCall) Ptr() *VoiceEndCall {
+	return &v
+}
+
 // How an agent sounds on voice calls. Each setting works the same on every voice model Maven uses, so the agent sounds the same if Maven moves its calls to a different model.
 //
 // In development: calls connected with `connectVoice` use `style` and `speed`. Other voice calls
@@ -1721,6 +1749,7 @@ var (
 	voiceSettingsFieldSpeed         = big.NewInt(1 << 1)
 	voiceSettingsFieldRecording     = big.NewInt(1 << 2)
 	voiceSettingsFieldThinkingAudio = big.NewInt(1 << 3)
+	voiceSettingsFieldEndCall       = big.NewInt(1 << 4)
 )
 
 type VoiceSettings struct {
@@ -1740,6 +1769,12 @@ type VoiceSettings struct {
 	//
 	// In development: only some voice calls play it, and Maven can turn it off for every agent.
 	ThinkingAudio *VoiceThinkingAudio `json:"thinkingAudio,omitempty" url:"thinkingAudio,omitempty"`
+	// Whether the agent can end a call itself after its goodbye. Absent means `ON`.
+	//
+	// With `ON`, the agent ends the call when the caller asks to hang up, says goodbye, or needs nothing else. With `OFF`, it never ends a call itself: an action of the agent's own can still end it, and otherwise the call ends when the caller hangs up or stays silent. Use `OFF` when the agent has its own action that ends calls by other rules.
+	//
+	// In development: only calls that `connectVoice` starts apply this setting. Other calls ignore it.
+	EndCall *VoiceEndCall `json:"endCall,omitempty" url:"endCall,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1774,6 +1809,13 @@ func (v *VoiceSettings) GetThinkingAudio() *VoiceThinkingAudio {
 		return nil
 	}
 	return v.ThinkingAudio
+}
+
+func (v *VoiceSettings) GetEndCall() *VoiceEndCall {
+	if v == nil {
+		return nil
+	}
+	return v.EndCall
 }
 
 func (v *VoiceSettings) GetExtraProperties() map[string]interface{} {
@@ -1813,6 +1855,13 @@ func (v *VoiceSettings) SetRecording(recording VoiceCallRecording) {
 func (v *VoiceSettings) SetThinkingAudio(thinkingAudio *VoiceThinkingAudio) {
 	v.ThinkingAudio = thinkingAudio
 	v.require(voiceSettingsFieldThinkingAudio)
+}
+
+// SetEndCall sets the EndCall field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettings) SetEndCall(endCall *VoiceEndCall) {
+	v.EndCall = endCall
+	v.require(voiceSettingsFieldEndCall)
 }
 
 func (v *VoiceSettings) UnmarshalJSON(data []byte) error {
@@ -1860,6 +1909,7 @@ var (
 	voiceSettingsPatchFieldSpeed         = big.NewInt(1 << 1)
 	voiceSettingsPatchFieldRecording     = big.NewInt(1 << 2)
 	voiceSettingsPatchFieldThinkingAudio = big.NewInt(1 << 3)
+	voiceSettingsPatchFieldEndCall       = big.NewInt(1 << 4)
 )
 
 type VoiceSettingsPatch struct {
@@ -1871,6 +1921,8 @@ type VoiceSettingsPatch struct {
 	Recording *VoiceCallRecording `json:"recording,omitempty" url:"recording,omitempty"`
 	// What the caller hears while the agent looks something up. See `VoiceSettings.thinkingAudio`.
 	ThinkingAudio *VoiceThinkingAudio `json:"thinkingAudio,omitempty" url:"thinkingAudio,omitempty"`
+	// Whether the agent can end a call itself. See `VoiceSettings.endCall`.
+	EndCall *VoiceEndCall `json:"endCall,omitempty" url:"endCall,omitempty"`
 
 	// Private bitmask of fields set to an explicit value and therefore not to be omitted
 	explicitFields *big.Int `json:"-" url:"-"`
@@ -1905,6 +1957,13 @@ func (v *VoiceSettingsPatch) GetThinkingAudio() *VoiceThinkingAudio {
 		return nil
 	}
 	return v.ThinkingAudio
+}
+
+func (v *VoiceSettingsPatch) GetEndCall() *VoiceEndCall {
+	if v == nil {
+		return nil
+	}
+	return v.EndCall
 }
 
 func (v *VoiceSettingsPatch) GetExtraProperties() map[string]interface{} {
@@ -1944,6 +2003,13 @@ func (v *VoiceSettingsPatch) SetRecording(recording *VoiceCallRecording) {
 func (v *VoiceSettingsPatch) SetThinkingAudio(thinkingAudio *VoiceThinkingAudio) {
 	v.ThinkingAudio = thinkingAudio
 	v.require(voiceSettingsPatchFieldThinkingAudio)
+}
+
+// SetEndCall sets the EndCall field and marks it as non-optional;
+// this prevents an empty or null value for this field from being omitted during serialization.
+func (v *VoiceSettingsPatch) SetEndCall(endCall *VoiceEndCall) {
+	v.EndCall = endCall
+	v.require(voiceSettingsPatchFieldEndCall)
 }
 
 func (v *VoiceSettingsPatch) UnmarshalJSON(data []byte) error {

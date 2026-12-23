@@ -584,6 +584,48 @@ func (r *RawClient) SearchKnowledgeDocuments(
 	}, nil
 }
 
+func (r *RawClient) FindRelevantKnowledgeDocuments(
+	ctx context.Context,
+	request *mavenagigo.RelevantKnowledgeDocumentsRequest,
+	opts ...option.RequestOption,
+) (*core.Response[*mavenagigo.RelevantKnowledgeDocumentsResponse], error) {
+	options := core.NewRequestOptions(opts...)
+	baseURL := internal.ResolveBaseURL(
+		options.BaseURL,
+		r.baseURL,
+		"https://www.mavenagi-apis.com",
+	)
+	endpointURL := baseURL + "/v1/knowledge/documents/relevant"
+	headers := internal.MergeHeaders(
+		r.options.ToHeader(),
+		options.ToHeader(),
+	)
+	var response *mavenagigo.RelevantKnowledgeDocumentsResponse
+	raw, err := r.caller.Call(
+		ctx,
+		&internal.CallParams{
+			URL:             endpointURL,
+			Method:          http.MethodPost,
+			Headers:         headers,
+			MaxAttempts:     options.MaxAttempts,
+			BodyProperties:  options.BodyProperties,
+			QueryParameters: options.QueryParameters,
+			Client:          options.HTTPClient,
+			Request:         request,
+			Response:        &response,
+			ErrorDecoder:    internal.NewErrorDecoder(mavenagigo.ErrorCodes),
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	return &core.Response[*mavenagigo.RelevantKnowledgeDocumentsResponse]{
+		StatusCode: raw.StatusCode,
+		Header:     raw.Header,
+		Body:       response,
+	}, nil
+}
+
 func (r *RawClient) CreateKnowledgeDocument(
 	ctx context.Context,
 	// The reference ID of the knowledge base to create a document for. All other entity ID fields are inferred from the request.

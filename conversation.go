@@ -5116,7 +5116,8 @@ type DeliveryStatus string
 const (
 	DeliveryStatusDelivered DeliveryStatus = "DELIVERED"
 	DeliveryStatusFailed    DeliveryStatus = "FAILED"
-	DeliveryStatusQueued    DeliveryStatus = "QUEUED"
+	// In development. The message waits for the live voice call it was sent to.
+	DeliveryStatusQueued DeliveryStatus = "QUEUED"
 )
 
 func NewDeliveryStatusFromString(s string) (DeliveryStatus, error) {
@@ -5839,33 +5840,4 @@ func (u *UpdateMetadataRequest) String() string {
 		return value
 	}
 	return fmt.Sprintf("%#v", u)
-}
-
-// How a voice call carries its audio.
-type VoiceProtocol string
-
-const (
-	// WebRTC, signaled with WHIP. For browsers.
-	VoiceProtocolWebrtc VoiceProtocol = "WEBRTC"
-	// Audio in JSON messages over a WebSocket. For servers and browsers.
-	VoiceProtocolWebsocket VoiceProtocol = "WEBSOCKET"
-	// A SIP call with RTP audio. For telephony.
-	VoiceProtocolSip VoiceProtocol = "SIP"
-)
-
-func NewVoiceProtocolFromString(s string) (VoiceProtocol, error) {
-	switch s {
-	case "WEBRTC":
-		return VoiceProtocolWebrtc, nil
-	case "WEBSOCKET":
-		return VoiceProtocolWebsocket, nil
-	case "SIP":
-		return VoiceProtocolSip, nil
-	}
-	var t VoiceProtocol
-	return "", fmt.Errorf("%s is not a valid %T", s, t)
-}
-
-func (v VoiceProtocol) Ptr() *VoiceProtocol {
-	return &v
 }
